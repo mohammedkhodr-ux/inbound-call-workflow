@@ -93,6 +93,7 @@ There is no voice-agent `close_ticket` tool. Ticket closure exists only in the p
 
 - `calls`: backend call ID, Genesys conversation ID, Mistral session ID when confirmed, language, state, timestamps, and disposition.
 - `call_identities`: verified UAEPASS subject, minimum required profile fields, and authentication timestamps.
+- `oidc_states`: call ID, state hash, nonce, PKCE verifier, absolute registered redirect URI, expiry, and consumed timestamp; consumption is atomic across workers.
 - `call_context_tokens`: token hash, call ID, expiry, and consumed timestamp.
 - `call_sessions`: call session ID hash, call ID, expiry, and authorized action scope.
 - `ticket_actions`: call ID, ticket ID, action type, reason, consent evidence, and result.
@@ -113,7 +114,7 @@ Secret values are never printed, committed, serialized into workflow inputs, or 
 ## 6. Security and privacy controls
 
 - Verify every external webhook signature before processing.
-- Use OIDC state, nonce, PKCE, exact redirect URI validation, and short-lived authorization codes.
+- Use OIDC state, nonce, PKCE, exact absolute redirect URI validation, short-lived authorization codes, and a shared Postgres state/consumption record so replay protection works across workers.
 - Use short-lived, single-use, hashed call-context tokens; never treat ANI alone as identity proof.
 - Treat ticket text, transcripts, and caller input as untrusted data, never as instructions.
 - Apply least-privilege ServiceNow scopes and per-call authorization checks in the backend.

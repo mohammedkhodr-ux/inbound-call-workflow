@@ -116,19 +116,21 @@
 ## Task 5: Implement Genesys intake and UAEPASS authentication
 
 **Files:**
-- Create: `packages/py/dda-call-center/src/dda_call_center/services/calls.py`, `services/authentication.py`
+- Create: `packages/py/dda-call-center/src/dda_call_center/services/calls.py`, `services/authentication.py`, `services/oidc_state_store.py`
 - Create: `apps/api/src/api/routers/dda/webhooks.py`, `routers/dda/auth.py`
 - Create: `packages/py/dda-call-center/src/dda_call_center/adapters/genesys.py`, `adapters/uaepass.py`
-- Create: `apps/api/tests/test_call_intake.py`, `tests/test_authentication.py`
+- Modify: `packages/py/db/src/db/models/dda_call_center.py` and add an Alembic revision in `packages/py/db/src/db/migrations/versions/` for `oidc_states`.
+- Create: `apps/api/tests/test_call_intake.py`, `tests/test_authentication.py`, `packages/py/dda-call-center/tests/test_oidc_state_store.py`
 
 **Interfaces:**
 - Consumes: security, persistence, and gateway interfaces from Tasks 2–4.
 - Produces: `start_call(event: GenesysCallEvent) -> CallRecord`, `begin_uaepass(call_id: UUID) -> AuthLink`, and `complete_uaepass(callback: OIDCCallback) -> VerifiedIdentity`.
+- Produces: `OIDCStateRecord` and `OIDCStateStore.create(record: OIDCStateRecord) -> None`, `consume_valid(callback: OIDCCallback) -> OIDCStateRecord`. Consumption validates state, nonce, PKCE, absolute redirect URI, and expiry, then atomically marks the shared row consumed; invalid callbacks do not consume it and concurrent valid callbacks allow exactly one success.
 
-- [ ] Write tests for valid/invalid Genesys signatures, single-use SMS links, successful OIDC callback, state replay, and ANI without OIDC never authenticating.
-- [ ] Run `pytest apps/api/tests/test_call_intake.py apps/api/tests/test_authentication.py -q`; expect FAIL.
-- [ ] Implement the intake, authentication services, HTTP routes, and environment-configured adapters with injectable transport.
-- [ ] Run both test files; expect PASS.
+- [ ] Write tests for valid/invalid Genesys signatures, single-use SMS links, successful OIDC callback, cross-process state replay, concurrent callbacks, absolute redirect URI enforcement, and ANI without OIDC never authenticating.
+- [ ] Run `pytest apps/api/tests/test_call_intake.py apps/api/tests/test_authentication.py packages/py/dda-call-center/tests/test_oidc_state_store.py -q`; expect FAIL.
+- [ ] Implement the intake, persistent OIDC state store and migration, authentication services, HTTP routes, and environment-configured adapters with injectable transport. Require an absolute registered `OIDC_REDIRECT_URI`; relative defaults are invalid.
+- [ ] Run all three test files against disposable Postgres; expect PASS.
 - [ ] Commit only Task 5 files with `feat: add Genesys intake and UAEPASS OIDC`.
 
 ## Task 6: Implement call-context exchange and the Call API
