@@ -602,6 +602,18 @@ requires-dist = [
 name = "dda-call-center"
 version = "0.1.0"
 source = { editable = "packages/py/dda-call-center" }
+dependencies = [
+    { name = "db" },
+    { name = "pydantic" },
+    { name = "sqlalchemy", extra = ["asyncio"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "db", editable = "packages/py/db" },
+    { name = "pydantic", specifier = ">=2.14.4" },
+    { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.1.4" },
+]
 
 [[package]]
 name = "dnspython"
