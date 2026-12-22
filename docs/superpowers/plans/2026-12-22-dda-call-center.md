@@ -44,20 +44,31 @@
 - Consumes: none.
 - Produces: `Settings.from_env() -> Settings` and `create_app(settings: Settings) -> FastAPI`, placed according to the scaffold's conventions.
 
-- [ ] Run `mistral init . --caps mistralai-capabilities/backend/fastapi,mistralai-capabilities/backend/workflows,mistralai-capabilities/database/postgres,mistralai-capabilities/deployment/apps --workspace 'Main workspace' --yes --json --strict --no-git`; if `--strict` reports unfinished steps, follow its output and run `mistral apps install`.
-- [ ] Read the scaffold's `AGENTS.md` and applicable `.agents/skills/` instructions, then update only the later task file locations in this plan to the actual module roots.
-- [ ] Write the scaffold-located health test asserting `GET /health` returns 200 and `{"status": "ok"}`, and that settings errors never include secret values.
-- [ ] Run the health test before implementing the route; expect FAIL because the app factory or route does not exist.
-- [ ] Implement the settings, health route, CI, and container baseline in the scaffold-owned files.
-- [ ] Run the health test, `ruff check .`, `mypy` on the Python module roots, and the scaffold's own check command; expect PASS.
-- [ ] Commit the scaffold and plan path update with `chore: scaffold DDA call center app`.
+- [x] Run `mistral init . --caps mistralai-capabilities/backend/fastapi,mistralai-capabilities/backend/workflows,mistralai-capabilities/database/postgres,mistralai-capabilities/deployment/apps --workspace 'Main workspace' --yes --json --strict --no-git`; if `--strict` reports unfinished steps, follow its output and run `mistral apps install`.
+- [x] Read the scaffold's `AGENTS.md` and applicable `.agents/skills/` instructions, then update only the later task file locations in this plan to the actual module roots.
+- [x] Write the scaffold-located health test asserting `GET /health` returns 200 and `{"status": "ok"}`, and that settings errors never include secret values.
+- [x] Run the health test before implementing the route; expect FAIL because the app factory or route does not exist.
+- [x] Implement the settings, health route, CI, and container baseline in the scaffold-owned files.
+- [x] Run the health test, `ruff check .`, `mypy` on the Python module roots, and the scaffold's own check command; expect PASS.
+- [x] Commit the scaffold and plan path update with `chore: scaffold DDA call center app`.
+
+**Scaffold module-root mapping (fixed in Task 1; later tasks keep their interfaces and scope):**
+
+- Shared domain code (this plan's `src/dda_call_center/`): `packages/py/dda-call-center/src/dda_call_center/` — the app-owned shared package (import name `dda_call_center`), picked up by the `packages/py/*` workspace glob. Each app adds it as a dependency in the first task that imports it: `bash tools/uv.sh add --package <member> dda-call-center`.
+- HTTP route modules (this plan's `src/dda_call_center/api/`): `apps/api/src/api/routers/dda/` — the scaffold's file-router tree. The `dda` group declares `segment = ""` so URLs match the spec exactly (`/health`, `/webhooks/genesys`, `/webhooks/mistral`, `/auth/uaepass/callback`, `/survey/{token}`) and `dependencies = ()`; the Call API route package declares `segment = "call-api"` to keep the spec's `/call-api/*` prefix.
+- Workflow modules (this plan's `src/dda_call_center/workflows/`): `apps/worker/src/worker/workflows/` (auto-discovered by the worker).
+- Table models: `packages/py/db/src/db/models/` (auto-discovered by the `db.models` loader, which feeds Alembic's `target_metadata`).
+- Migrations (this plan's `alembic/versions/`): `packages/py/db/src/db/migrations/versions/`, created with `bunx nx run db:revision`.
+- Settings: `packages/py/env/src/env/dda_call_center.py` (`Settings.from_env()`); app factory: `apps/api/src/api/dda/` (`create_app(settings)`).
+- Tests live next to the owning module: `packages/py/dda-call-center/tests/` (domain services, adapters, security), `apps/api/tests/` (HTTP route tests), `apps/worker/tests/` (workflow tests), `packages/py/db/tests/` (persistence).
 
 ## Task 2: Add Postgres persistence and idempotency records
 
 **Files:**
-- Create: `src/dda_call_center/db.py`, `models.py`, `repositories.py`
-- Create: `alembic/versions/0001_initial.py`
-- Create: `tests/test_repositories.py`
+- Create: `packages/py/dda-call-center/src/dda_call_center/db.py`, `repositories.py`
+- Create: `packages/py/db/src/db/models/dda_call_center.py` (table models) and `packages/py/dda-call-center/src/dda_call_center/models.py` (the shared DTOs)
+- Create: `packages/py/db/src/db/migrations/versions/<revision>_dda_call_center_initial.py` (via `bunx nx run db:revision`)
+- Create: `packages/py/dda-call-center/tests/test_repositories.py`
 
 **Interfaces:**
 - Consumes: `Settings` and `create_app` from Task 1.
@@ -65,7 +76,7 @@
 - Produces the shared DTOs used by later tasks: `VerifiedIdentity`, `Ticket`, `TicketCreate`, `TicketUpdate`, `CallSession`, `CallSummary`, `ConsentEvidence`, `TranscriptTurn`, `DeliveryResult`, `EmailMessage`, and `SmsMessage`.
 
 - [ ] Write repository tests covering every spec entity and asserting duplicate `session_id + event` insertion returns `True` then `False`.
-- [ ] Run `pytest tests/test_repositories.py -q`; expect FAIL because models and repositories do not exist.
+- [ ] Run `pytest packages/py/dda-call-center/tests/test_repositories.py -q`; expect FAIL because models and repositories do not exist.
 - [ ] Implement SQLAlchemy models, Alembic migration, and repository methods.
 - [ ] Run the repository tests against disposable local Postgres; expect PASS.
 - [ ] Commit only Task 2 files with `feat: add call persistence and webhook idempotency`.
@@ -73,15 +84,15 @@
 ## Task 3: Implement security primitives
 
 **Files:**
-- Create: `src/dda_call_center/security.py`, `tokens.py`
-- Create: `tests/test_security.py`, `tests/test_tokens.py`
+- Create: `packages/py/dda-call-center/src/dda_call_center/security.py`, `tokens.py`
+- Create: `packages/py/dda-call-center/tests/test_security.py`, `tests/test_tokens.py`
 
 **Interfaces:**
 - Consumes: persistence interfaces from Task 2.
 - Produces: `verify_hmac_sha256(raw_body: bytes, secret: str, header: str) -> bool`, `create_oidc_state(call_id: UUID) -> OIDCState`, `validate_oidc_callback(callback: OIDCCallback, stored: OIDCState) -> None`, `issue_context_token(call_id: UUID) -> str`, `consume_context_token(token: str) -> CallSession`, `sign_survey_token(call_id: UUID) -> str`, and `verify_survey_token(token: str) -> UUID`.
 
 - [ ] Write tests asserting one-byte body changes invalidate HMAC; state replay, nonce mismatch, expiry, and token reuse fail; only token hashes persist.
-- [ ] Run `pytest tests/test_security.py tests/test_tokens.py -q`; expect FAIL.
+- [ ] Run `pytest packages/py/dda-call-center/tests/test_security.py packages/py/dda-call-center/tests/test_tokens.py -q`; expect FAIL.
 - [ ] Implement raw-body HMAC, OIDC state/nonce/PKCE, hashed single-use context tokens, call sessions, and signed survey tokens.
 - [ ] Run both test files; expect PASS.
 - [ ] Commit only Task 3 files with `feat: add webhook OIDC and token security`.
@@ -89,33 +100,33 @@
 ## Task 4: Define external adapter contracts and mocks
 
 **Files:**
-- Create: `src/dda_call_center/adapters/base.py`, `adapters/mocks.py`
-- Create: `tests/test_adapters.py`
+- Create: `packages/py/dda-call-center/src/dda_call_center/adapters/base.py`, `adapters/mocks.py`
+- Create: `packages/py/dda-call-center/tests/test_adapters.py`
 
 **Interfaces:**
 - Consumes: models from Task 2.
 - Produces: `UaePassGateway.exchange_code(code: str, verifier: str) -> VerifiedIdentity`; `ServiceNowGateway.list_tickets(subject: str) -> list[Ticket]`, `get_ticket(ticket_id: str) -> Ticket`, `create_ticket(request: TicketCreate) -> Ticket`, `update_ticket(ticket_id: str, request: TicketUpdate) -> Ticket`, `escalate_ticket(ticket_id: str, reason: str) -> Ticket`, and `close_ticket(ticket_id: str, notes: str, expected_state: str) -> Ticket`; `NotificationGateway.send_email(message: EmailMessage, idempotency_key: str) -> DeliveryResult` and `send_sms(message: SmsMessage, idempotency_key: str) -> DeliveryResult`; `MistralGateway.get_transcript(session_id: str) -> list[TranscriptTurn]`.
 
 - [ ] Write tests proving mocks record calls, inject failures, and perform no real network requests.
-- [ ] Run `pytest tests/test_adapters.py -q`; expect FAIL.
+- [ ] Run `pytest packages/py/dda-call-center/tests/test_adapters.py -q`; expect FAIL.
 - [ ] Implement the protocols and configurable mocks using the shared Task 2 DTOs.
-- [ ] Run `pytest tests/test_adapters.py -q`; expect PASS.
+- [ ] Run `pytest packages/py/dda-call-center/tests/test_adapters.py -q`; expect PASS.
 - [ ] Commit only Task 4 files with `test: add external adapter contracts and mocks`.
 
 ## Task 5: Implement Genesys intake and UAEPASS authentication
 
 **Files:**
-- Create: `src/dda_call_center/services/calls.py`, `services/authentication.py`
-- Create: `src/dda_call_center/api/webhooks.py`, `api/auth.py`
-- Create: `src/dda_call_center/adapters/genesys.py`, `adapters/uaepass.py`
-- Create: `tests/test_call_intake.py`, `tests/test_authentication.py`
+- Create: `packages/py/dda-call-center/src/dda_call_center/services/calls.py`, `services/authentication.py`
+- Create: `apps/api/src/api/routers/dda/webhooks.py`, `routers/dda/auth.py`
+- Create: `packages/py/dda-call-center/src/dda_call_center/adapters/genesys.py`, `adapters/uaepass.py`
+- Create: `apps/api/tests/test_call_intake.py`, `tests/test_authentication.py`
 
 **Interfaces:**
 - Consumes: security, persistence, and gateway interfaces from Tasks 2–4.
 - Produces: `start_call(event: GenesysCallEvent) -> CallRecord`, `begin_uaepass(call_id: UUID) -> AuthLink`, and `complete_uaepass(callback: OIDCCallback) -> VerifiedIdentity`.
 
 - [ ] Write tests for valid/invalid Genesys signatures, single-use SMS links, successful OIDC callback, state replay, and ANI without OIDC never authenticating.
-- [ ] Run `pytest tests/test_call_intake.py tests/test_authentication.py -q`; expect FAIL.
+- [ ] Run `pytest apps/api/tests/test_call_intake.py apps/api/tests/test_authentication.py -q`; expect FAIL.
 - [ ] Implement the intake, authentication services, HTTP routes, and environment-configured adapters with injectable transport.
 - [ ] Run both test files; expect PASS.
 - [ ] Commit only Task 5 files with `feat: add Genesys intake and UAEPASS OIDC`.
@@ -123,16 +134,17 @@
 ## Task 6: Implement call-context exchange and the Call API
 
 **Files:**
-- Create: `src/dda_call_center/services/context.py`, `api/call_api.py`
+- Create: `packages/py/dda-call-center/src/dda_call_center/services/context.py`
+- Create: `apps/api/src/api/routers/dda/call_api/` (route package; `__init__.py` declares `segment = "call-api"`)
 - Create: `openapi/call-api.yaml`
-- Create: `tests/test_context.py`, `tests/test_call_api.py`
+- Create: `apps/api/tests/test_context.py`, `tests/test_call_api.py`
 
 **Interfaces:**
 - Consumes: authentication, token, persistence, and ServiceNow gateway interfaces from Tasks 2–5.
 - Produces: `exchange_context(token: str) -> CallContext` and `require_call_session(session_id: str, action: CallAction) -> CallRecord`; `CallContext` contains `call_session_id`, minimum identity fields, tickets, sentiment, and allowed actions.
 
 - [ ] Write tests asserting tokens work once, later operations require `call_session_id`, expired sessions and cross-call access return 403, and unauthenticated callers receive no data.
-- [ ] Run `pytest tests/test_context.py tests/test_call_api.py -q`; expect FAIL.
+- [ ] Run `pytest apps/api/tests/test_context.py apps/api/tests/test_call_api.py -q`; expect FAIL.
 - [ ] Implement context exchange, per-action authorization, Call API routes, and the OpenAPI allowlist without a close operation.
 - [ ] Run both test files and validate `openapi/call-api.yaml`; expect PASS.
 - [ ] Commit only Task 6 files with `feat: add authorized call context API`.
@@ -140,15 +152,15 @@
 ## Task 7: Implement ServiceNow context and ticket actions
 
 **Files:**
-- Create: `src/dda_call_center/adapters/servicenow.py`, `services/tickets.py`, `services/sentiment.py`
-- Create: `tests/test_servicenow.py`, `tests/test_tickets.py`
+- Create: `packages/py/dda-call-center/src/dda_call_center/adapters/servicenow.py`, `services/tickets.py`, `services/sentiment.py`
+- Create: `packages/py/dda-call-center/tests/test_servicenow.py`, `tests/test_tickets.py`
 
 **Interfaces:**
 - Consumes: gateway DTOs and call-session authorization from Tasks 4 and 6, plus the shared `CallSummary` and `ConsentEvidence` DTOs from Task 2.
 - Produces: `TicketService.list_context(identity: VerifiedIdentity) -> TicketContext`, `create(request: TicketCreate, session: CallSession) -> Ticket`, `update(ticket_id: str, request: TicketUpdate, session: CallSession) -> Ticket`, `escalate(ticket_id: str, reason: str, session: CallSession) -> Ticket`, and `close_with_consent(ticket_id: str, evidence: ConsentEvidence, summary: CallSummary) -> Ticket`.
 
 - [ ] Write tests for field mapping, sentiment-field preference, fallback classification, prompt-injection text remaining data, ambiguous/declined consent raising `ConsentRequired`, and closure checking ticket identity and expected state.
-- [ ] Run `pytest tests/test_servicenow.py tests/test_tickets.py -q`; expect FAIL.
+- [ ] Run `pytest packages/py/dda-call-center/tests/test_servicenow.py packages/py/dda-call-center/tests/test_tickets.py -q`; expect FAIL.
 - [ ] Implement the ServiceNow HTTP adapter, context service, sentiment service, and guarded ticket actions.
 - [ ] Run both test files; expect PASS.
 - [ ] Commit only Task 7 files with `feat: add ServiceNow context and guarded ticket actions`.
@@ -156,15 +168,15 @@
 ## Task 8: Add bilingual voice-agent configuration
 
 **Files:**
-- Create: `src/dda_call_center/voice/prompts.py`, `agent_config.py`, `tools.py`
-- Create: `tests/test_voice_config.py`, `tests/test_prompts.py`
+- Create: `packages/py/dda-call-center/src/dda_call_center/voice/prompts.py`, `voice/agent_config.py`, `voice/tools.py`
+- Create: `packages/py/dda-call-center/tests/test_voice_config.py`, `tests/test_prompts.py`
 
 **Interfaces:**
 - Consumes: Call API allowlist and ticket/context DTOs from Tasks 6 and 7.
 - Produces: `build_agent_config(language: Language) -> VoiceAgentConfig`, `render_prompt(key: PromptKey, language: Language, **context: object) -> str`, and `CALL_API_TOOL_NAMES` exactly matching the spec allowlist.
 
 - [ ] Write tests for Arabic/English copy, short voice turns, one question at a time, no markdown, server-side tools only, `transfer_call` and `hang_up` present, and `close_ticket` absent.
-- [ ] Run `pytest tests/test_voice_config.py tests/test_prompts.py -q`; expect FAIL.
+- [ ] Run `pytest packages/py/dda-call-center/tests/test_voice_config.py packages/py/dda-call-center/tests/test_prompts.py -q`; expect FAIL.
 - [ ] Implement localized prompts, tool declarations, and saved-agent configuration with untrusted ticket text delimited as data.
 - [ ] Run both test files; expect PASS. Do not deploy or create a Studio agent in this task.
 - [ ] Commit only Task 8 files with `feat: add bilingual voice agent configuration`.
@@ -172,17 +184,18 @@
 ## Task 9: Implement Mistral webhooks and durable wrap-up
 
 **Files:**
-- Modify: `src/dda_call_center/api/webhooks.py`
-- Create: `src/dda_call_center/services/consent.py`, `services/wrapup.py`, `workflows/wrapup.py`
-- Create: `src/dda_call_center/adapters/mistral.py`
-- Create: `tests/test_consent.py`, `tests/test_wrapup.py`, `tests/test_mistral_webhook.py`
+- Modify: `apps/api/src/api/routers/dda/webhooks.py`
+- Create: `packages/py/dda-call-center/src/dda_call_center/services/consent.py`, `services/wrapup.py`
+- Create: `apps/worker/src/worker/workflows/wrapup.py`
+- Create: `packages/py/dda-call-center/src/dda_call_center/adapters/mistral.py`
+- Create: `packages/py/dda-call-center/tests/test_consent.py`, `apps/worker/tests/test_wrapup.py`, `apps/api/tests/test_mistral_webhook.py`
 
 **Interfaces:**
 - Consumes: security, persistence, Mistral gateway, ticket service, and summary DTOs from Tasks 2–7.
 - Produces: `handle_mistral_webhook(raw_body: bytes, signature: str) -> AcceptedWebhook`, `evaluate_closure_consent(transcript: list[TranscriptTurn], ticket_id: str) -> ConsentEvidence | None`, `summarize_call(call: CallRecord, transcript: list[TranscriptTurn]) -> CallSummary`, and `run_wrapup(call_id: UUID) -> WrapupResult`.
 
 - [ ] Write tests for raw-body HMAC, duplicate `call_ended`, explicit consent for the exact ticket, ambiguous/silent/missing-transcript cases, grounded summaries, and closure notes.
-- [ ] Run `pytest tests/test_consent.py tests/test_wrapup.py tests/test_mistral_webhook.py -q`; expect FAIL.
+- [ ] Run `pytest packages/py/dda-call-center/tests/test_consent.py apps/worker/tests/test_wrapup.py apps/api/tests/test_mistral_webhook.py -q`; expect FAIL.
 - [ ] Implement signed webhook intake, deduplication, transcript retrieval, consent evaluation, structured summary, durable workflow, and permitted ticket outcome.
 - [ ] Run all three test files; expect PASS.
 - [ ] Commit only Task 9 files with `feat: add consent-safe durable call wrap-up`.
@@ -190,16 +203,17 @@
 ## Task 10: Add notifications and feedback survey
 
 **Files:**
-- Create: `src/dda_call_center/adapters/notifications.py`, `services/notifications.py`, `api/survey.py`
-- Create: `src/dda_call_center/templates/email.py`, `templates/sms.py`
-- Create: `tests/test_notifications.py`, `tests/test_survey.py`
+- Create: `packages/py/dda-call-center/src/dda_call_center/adapters/notifications.py`, `services/notifications.py`
+- Create: `apps/api/src/api/routers/dda/survey.py`
+- Create: `packages/py/dda-call-center/src/dda_call_center/templates/email.py`, `templates/sms.py`
+- Create: `packages/py/dda-call-center/tests/test_notifications.py`, `apps/api/tests/test_survey.py`
 
 **Interfaces:**
 - Consumes: notification gateway, survey tokens, persistence, and `CallSummary` from Tasks 2–4 and 9.
 - Produces: `send_call_notifications(call_id: UUID, summary: CallSummary, survey_url: str) -> list[DeliveryResult]` and `submit_survey(token: str, rating: int, comment: str | None) -> SurveyResponse`.
 
 - [ ] Write tests for localized content, missing channels, retry idempotency, invalid/expired tokens, rating bounds, and one response per call.
-- [ ] Run `pytest tests/test_notifications.py tests/test_survey.py -q`; expect FAIL.
+- [ ] Run `pytest packages/py/dda-call-center/tests/test_notifications.py apps/api/tests/test_survey.py -q`; expect FAIL.
 - [ ] Implement notification adapters, localized templates, delivery recording, and survey routes.
 - [ ] Run both test files; expect PASS.
 - [ ] Commit only Task 10 files with `feat: add call notifications and feedback survey`.
@@ -207,7 +221,7 @@
 ## Task 11: Add synthetic end-to-end tests, evaluations, and pilot documentation
 
 **Files:**
-- Create: `tests/test_call_flow.py`, `evals/models.py`, `evals/call_center_cases.jsonl`, `evals/rubrics.md`
+- Create: `apps/api/tests/test_call_flow.py`, `evals/models.py`, `evals/call_center_cases.jsonl`, `evals/rubrics.md`
 - Create: `docs/deployment.md`, `genesys/architect-flow.md`
 - Modify: `README.md`, `.env.example`, `Makefile`
 
@@ -216,7 +230,7 @@
 - Produces: `EvalCase` and `CallResult` in `evals/models.py`, `run_synthetic_call(case: EvalCase) -> CallResult`, and the verification/evaluation entry points.
 
 - [ ] Write exactly 20 synthetic cases with at least seven adversarial traps and complete Arabic/English happy paths.
-- [ ] Run `pytest tests/test_call_flow.py -q`; expect FAIL before the harness is complete.
+- [ ] Run `pytest apps/api/tests/test_call_flow.py -q`; expect FAIL before the harness is complete.
 - [ ] Implement the synthetic harness, evaluation rubrics, deployment runbook, Genesys contract, and verification targets without real network calls.
 - [ ] Run `make verify`, covering full pytest, Ruff, mypy, OpenAPI validation, and Docker build smoke; expect PASS.
 - [ ] Commit only Task 11 files with `test: add call-center evaluation and pilot runbook`.

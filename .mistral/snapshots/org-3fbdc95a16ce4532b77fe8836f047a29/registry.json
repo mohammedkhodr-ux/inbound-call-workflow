@@ -1,0 +1,3608 @@
+{
+  "id": "org-3fbdc95a16ce4532b77fe8836f047a29",
+  "descriptorVersion": 4,
+  "managed": true,
+  "sources": {},
+  "capabilitiesDir": ".",
+  "kinds": [
+    {
+      "id": "backend",
+      "title": "backend",
+      "weight": 1000,
+      "min": 0
+    },
+    {
+      "id": "database",
+      "title": "database",
+      "weight": 1000,
+      "min": 0
+    },
+    {
+      "id": "deployment",
+      "title": "deployment",
+      "weight": 1000,
+      "min": 0
+    },
+    {
+      "id": "feature",
+      "title": "feature",
+      "weight": 1000,
+      "min": 0
+    },
+    {
+      "id": "tooling",
+      "title": "tooling",
+      "weight": 1000,
+      "min": 0
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "fastmcp",
+      "kind": "backend",
+      "version": "0.1.102",
+      "title": "FastMCP",
+      "description": "Serve the app's standalone MCP server over streamable HTTP at /mcp, mounting servers contributed by installed capabilities or the app without requiring FastAPI or agents.",
+      "categories": [
+        "solutions"
+      ],
+      "module": {
+        "serve": "server",
+        "route": {
+          "path": "/mcp",
+          "mcp": true
+        },
+        "browser": false
+      },
+      "envVars": {
+        "MCP_PORT": "3002"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core"
+      ]
+    },
+    {
+      "id": "bucket",
+      "kind": "database",
+      "version": "0.1.102",
+      "title": "Bucket",
+      "description": "Bucket: an S3-compatible local object-storage backend powered by the upstream RustFS image, whose Docker Compose overlay ships with the docker-compose capability.",
+      "categories": [
+        "solutions"
+      ],
+      "envVars": {
+        "INGESTION_STORAGE_BACKEND": "s3",
+        "INGESTION_S3_ENDPOINT_URL": "http://127.0.0.1:9000",
+        "INGESTION_S3_BUCKET": "ingest",
+        "INGESTION_S3_REGION": "",
+        "INGESTION_S3_ACCESS_KEY_ID": "bucketadmin",
+        "INGESTION_S3_SECRET_ACCESS_KEY": "bucketadmin",
+        "INGESTION_S3_SESSION_TOKEN": ""
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core"
+      ]
+    },
+    {
+      "id": "cache",
+      "kind": "database",
+      "version": "0.1.102",
+      "title": "Cache",
+      "description": "Enable cache and coordination on Redis, Valkey or Postgres with key/value TTLs, atomic counters, leased locks and a read-through get_or_fetch, refusing to run without a configured cache.",
+      "categories": [
+        "solutions"
+      ],
+      "envVars": {
+        "CACHE_PORT": "6379",
+        "CACHE_URL": "redis://127.0.0.1:${CACHE_PORT:-6379}/0",
+        "CACHE_KEY_PREFIX": "{{app_name}}:"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core"
+      ]
+    },
+    {
+      "id": "apps-fastmcp",
+      "kind": "deployment",
+      "version": "0.1.102",
+      "title": "Mistral Apps — MCP server",
+      "description": "Mistral Apps × FastMCP integration. Mounts the caller token so MCP tools spend the requester's credential instead of the app's key. Activates when apps and FastMCP are both effective.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "packages": [
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "docker-compose",
+      "kind": "deployment",
+      "version": "0.1.102",
+      "title": "Docker Compose",
+      "description": "Deploy with Docker Compose using shared roots and lifecycle tasks. Service integrations add most overlays; agent, MCP, observability and Grafana overlays ship directly.",
+      "categories": [
+        "solutions"
+      ],
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core"
+      ]
+    },
+    {
+      "id": "docker-compose-api",
+      "kind": "deployment",
+      "version": "0.1.102",
+      "title": "Docker Compose — API",
+      "description": "Docker Compose × API integration. Adds API service overlays when fastapi and docker-compose are enabled.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "envVars": {
+        "API_PORT": "3000"
+      },
+      "packages": [
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "docker-compose-auth",
+      "kind": "deployment",
+      "version": "0.1.102",
+      "title": "Docker Compose — Auth",
+      "description": "Docker Compose × Auth integration. Adds the APISIX edge gateway and Keycloak identity provider when auth and docker-compose are enabled.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "envVars": {
+        "GATEWAY_PORT": "9080"
+      },
+      "packages": [
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "docker-compose-bucket",
+      "kind": "deployment",
+      "version": "0.1.102",
+      "title": "Docker Compose — Bucket",
+      "description": "Docker Compose × Bucket integration. Adds an S3-compatible RustFS object store when bucket and docker-compose are enabled.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "envVars": {
+        "BUCKET_PORT": "9000",
+        "BUCKET_CONSOLE_PORT": "9001"
+      },
+      "packages": [
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "docker-compose-cache",
+      "kind": "deployment",
+      "version": "0.1.102",
+      "title": "Docker Compose — Cache",
+      "description": "Docker Compose × Cache integration. Adds a non-persistent Valkey cache with LRU eviction when cache and docker-compose are enabled.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "envVars": {
+        "CACHE_PORT": "6379"
+      },
+      "packages": [
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "docker-compose-postgres",
+      "kind": "deployment",
+      "version": "0.1.102",
+      "title": "Docker Compose — Postgres",
+      "description": "Docker Compose × Postgres integration. Adds a PostgreSQL service when postgres and docker-compose are enabled.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "envVars": {
+        "POSTGRES_PORT": "5432"
+      },
+      "packages": [
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "docker-compose-web",
+      "kind": "deployment",
+      "version": "0.1.102",
+      "title": "Docker Compose — Web",
+      "description": "Docker Compose × Web integration. Adds the frontend service overlays when tanstack-start and docker-compose are enabled.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "envVars": {
+        "WEB_PORT": "3001"
+      },
+      "packages": [
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "docker-compose-workflows",
+      "kind": "deployment",
+      "version": "0.1.102",
+      "title": "Docker Compose — Workflows",
+      "description": "Docker Compose × Workflows integration. Adds durable worker overlays and defaults when workflows and docker-compose are enabled.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "packages": [
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "helm",
+      "kind": "deployment",
+      "version": "0.1.102",
+      "title": "Helm",
+      "description": "Deploy to Kubernetes with an umbrella Helm chart; integrations add runtime and database subcharts, with metrics, MCP and agent support built in.",
+      "categories": [
+        "solutions"
+      ],
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core"
+      ]
+    },
+    {
+      "id": "helm-api",
+      "kind": "deployment",
+      "version": "0.1.102",
+      "title": "Helm — API",
+      "description": "Helm × API integration. Adds the API subchart when fastapi and helm are enabled.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "packages": [
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "helm-auth",
+      "kind": "deployment",
+      "version": "0.1.102",
+      "title": "Helm — Auth",
+      "description": "Helm × Auth integration. Adds the APISIX edge gateway, OIDC authentication and ingress when auth and helm are enabled.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "packages": [
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "helm-cache",
+      "kind": "deployment",
+      "version": "0.1.102",
+      "title": "Helm — Cache",
+      "description": "Helm × Cache integration. Adds an in-cluster Valkey subchart rendered only when global.cache.deploy is set for dev/preview; production uses the managed cache-url secret.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "packages": [
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "helm-postgres",
+      "kind": "deployment",
+      "version": "0.1.102",
+      "title": "Helm — Postgres",
+      "description": "Helm × Postgres integration. Adds the Postgres subchart when postgres and helm are enabled.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "packages": [
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "helm-web",
+      "kind": "deployment",
+      "version": "0.1.102",
+      "title": "Helm — Web",
+      "description": "Helm × Web integration. Adds the web runtime subchart when tanstack-start and helm are enabled.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "packages": [
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "helm-workflows",
+      "kind": "deployment",
+      "version": "0.1.102",
+      "title": "Helm — Workflows",
+      "description": "Helm × Workflows integration. Adds the durable worker subchart when workflows and helm are enabled.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "packages": [
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "k3d",
+      "kind": "deployment",
+      "version": "0.1.102",
+      "title": "k3d",
+      "description": "Run the app on a local k3d Kubernetes cluster, smoke-testing the API and, when the web runtime is installed, the login redirect.",
+      "categories": [
+        "solutions"
+      ],
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "org-3fbdc95a16ce4532b77fe8836f047a29/deployment/helm",
+        "mistralai-capabilities/backend/fastapi",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth"
+      ]
+    },
+    {
+      "id": "k3d-auth",
+      "kind": "deployment",
+      "version": "0.1.102",
+      "title": "k3d — Auth",
+      "description": "k3d × Auth integration. Adds the in-cluster Keycloak deployment, realm import and network policy used by local k3d runs.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "packages": [
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "admin-analytics",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Admin analytics",
+      "description": "Track and visualize app usage with audit events, heatmaps, and event logs, gated behind admin-rbac and surfaced in an admin dashboard.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {},
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-rbac"
+      ]
+    },
+    {
+      "id": "admin-comments",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Comment threads",
+      "description": "Add threaded comments to any record with RBAC controls, pagination, mentions, and notifications, requiring admin-rbac and admin-notifications.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "COMMENTS_KINDS": "",
+        "COMMENTS_PERMISSIONS": "",
+        "COMMENTS_LISTENERS": "",
+        "NOTIFICATIONS_COMMENTS_ENABLED": "true",
+        "NOTIFICATIONS_COMMENTS_SETTINGS": "",
+        "NOTIFICATIONS_COMMENTS_RECIPIENTS": ""
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-rbac",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-notifications"
+      ]
+    },
+    {
+      "id": "admin-data-sources",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Admin data sources",
+      "description": "Query and display tabular data across memory, SQL or BigQuery with typed filters, facets, RBAC scoping, and optional caching; nothing is cached until a source opts in.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "ADMIN_DATA_SOURCES_DISABLED": "",
+        "ADMIN_DATA_SOURCES_RBAC_COLUMNS": "",
+        "ADMIN_DATA_SOURCES_RBAC_FACTORY": "",
+        "ADMIN_DATA_SOURCES_CACHE_ENABLED": "true",
+        "ADMIN_DATA_SOURCES_CACHE_DISABLED": "",
+        "ADMIN_DATA_SOURCES_CACHE_TTLS": "",
+        "ADMIN_DATA_SOURCES_CACHE_DEFAULT_TTL_SECONDS": "0",
+        "ADMIN_DATA_SOURCES_CACHE_PREFIX": "data-sources",
+        "ADMIN_DATA_SOURCES_CACHE_FACTORY": ""
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-rbac"
+      ]
+    },
+    {
+      "id": "admin-dimensions",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Admin dimensions",
+      "description": "Manage hierarchical and reference dimensions with drafts, previews, and Excel import/export, gated by admin-rbac and requiring admin-import-export.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "ADMIN_DIMENSIONS_CATALOG": "",
+        "ADMIN_DIMENSIONS_AUTHORIZER": "",
+        "ADMIN_DIMENSIONS_DIRECTORY": "",
+        "ADMIN_DIMENSIONS_ADMINS": "",
+        "ADMIN_DIMENSIONS_IDENTITY_HEADER": "x-user-email"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-rbac",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-import-export"
+      ]
+    },
+    {
+      "id": "admin-import-export",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Admin import and export",
+      "description": "Export tables to Excel, charts to images and pages to PDF; import Excel with templates and previews. Bulk user, team and grant tools require RBAC and app-wired canExport/canImport checks.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {},
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-rbac"
+      ]
+    },
+    {
+      "id": "admin-kpis",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "KPIs",
+      "description": "Define KPI formulas, thresholds and alerts, view results on a board, and notify in-app or through configured Slack. Admin-rbac grants gate each tab.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "KPIS_SOURCES": "",
+        "KPIS_FILTER_FIELDS": "",
+        "KPIS_ADMINS": "",
+        "KPIS_RBAC_PAGES": "true",
+        "KPIS_RBAC_ADMINS": "true",
+        "NOTIFICATIONS_KPIS_ENABLED": "true",
+        "NOTIFICATIONS_KPIS_DISPATCH_ENABLED": "true",
+        "NOTIFICATIONS_KPIS_INTERVAL_SECONDS": "900",
+        "NOTIFICATIONS_KPIS_DIGEST_WEEKDAY": "0",
+        "NOTIFICATIONS_KPIS_DIGEST_HOUR": "8",
+        "NOTIFICATIONS_KPIS_CONTEXT": ""
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-rbac",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-notifications"
+      ]
+    },
+    {
+      "id": "admin-notifications",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Notifications and alert rules",
+      "description": "Centralize event rules and notifications, delivered in-app or through configured Slack. Admin-rbac gates workspace rules; the inbox stays open to signed-in users unless gated.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "NOTIFICATIONS_EVENT_CATALOG": "",
+        "NOTIFICATIONS_SLACK_DELIVERY": "",
+        "NOTIFICATIONS_SLACK_BOT_TOKEN": "",
+        "NOTIFICATIONS_SLACK_SIGNING_SECRET": "",
+        "NOTIFICATIONS_TEAM_DIRECTORY": "",
+        "NOTIFICATIONS_ROLE_DIRECTORY": "",
+        "NOTIFICATIONS_ALERT_SOURCE": "",
+        "NOTIFICATIONS_AUDIENCE": "",
+        "NOTIFICATIONS_ADMINS": "",
+        "NOTIFICATIONS_RBAC_ADMINS": "true",
+        "NOTIFICATIONS_RBAC_TEAMS": "true",
+        "NOTIFICATIONS_RBAC_PAGES": "true",
+        "NOTIFICATIONS_RBAC_GATE_INBOX": "false",
+        "NOTIFICATIONS_RBAC_AUDIENCE": "true",
+        "NOTIFICATIONS_RBAC_RECORD_SCOPE": "",
+        "NOTIFICATIONS_RBAC_ACCESS_REQUESTS": "true"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-rbac"
+      ]
+    },
+    {
+      "id": "admin-rbac",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Admin RBAC (authorization and admin tools)",
+      "description": "Fine-grained app access control (authentication stays in auth): manage principals, teams and per-dimension grants with an admin matrix, scoped data access and admin-only tools.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "CUSTOM_RBAC_POLICY": "pg",
+        "CUSTOM_RBAC_CACHE_TTL_SECONDS": "30",
+        "CUSTOM_RBAC_BOOTSTRAP_ADMINS": "",
+        "CUSTOM_RBAC_PAGES": "",
+        "CUSTOM_RBAC_ACCESS_REQUESTS": "false",
+        "CUSTOM_RBAC_ACCESS_REQUEST_REASON_REQUIRED": "true"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/cli",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-ui"
+      ]
+    },
+    {
+      "id": "admin-scenarios",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Saved scenarios",
+      "description": "Save, share and lock typed page inputs and plan states as scenarios; apps recompute outputs live. Admin-rbac grants gate access and locks.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "SCENARIOS_PAYLOAD_SCHEMAS": "",
+        "SCENARIOS_TEAMMATES": "",
+        "SCENARIOS_PLAN_STATES": "live,locked",
+        "SCENARIOS_EXCLUSIVE_STATES": "",
+        "SCENARIOS_LOCK_REQUIRES_ADMIN": "false",
+        "SCENARIOS_CLONE": "true",
+        "SCENARIOS_DELETE": "true",
+        "SCENARIOS_SHARING": "true",
+        "SCENARIOS_VISIBILITIES": "",
+        "SCENARIOS_RBAC_TEAMS": "true"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-rbac"
+      ]
+    },
+    {
+      "id": "admin-simulation",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "What-if simulation workbench",
+      "description": "Interactive what-if simulations: tweak inputs to see real-time updates on KPIs, charts, and texts, with scenario comparison, sensitivity analysis, and Excel round trips.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {},
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-scenarios"
+      ]
+    },
+    {
+      "id": "admin-state-machine",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "State machines",
+      "description": "Define entity states, transitions and guards with fail-closed reads, an admin-rbac-gated catalog, and append-only history written in the same transaction as each move.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "STATE_MACHINE_REGISTRY": "",
+        "STATE_MACHINE_GUARDS": "",
+        "STATE_MACHINE_RECORDS": "",
+        "STATE_MACHINE_RECORD_ACCESS": "",
+        "STATE_MACHINE_PARTICIPANT_FIELDS": "owner_email",
+        "STATE_MACHINE_HOOKS": "",
+        "STATE_MACHINE_CALLER": "",
+        "STATE_MACHINE_APPROVERS": "",
+        "STATE_MACHINE_CATALOG": "true",
+        "STATE_MACHINE_HISTORY": "true",
+        "STATE_MACHINE_COMPLETENESS": "true",
+        "STATE_MACHINE_INCLUDE_BLOCKED": "true"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-rbac",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-views"
+      ]
+    },
+    {
+      "id": "admin-sync",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Write-through and reconcile",
+      "description": "Keep external systems synchronized: queue edits, push through pluggable sinks, reconcile imports without reverting newer app edits, and monitor sync health with RBAC-gated access.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "ADMIN_SYNC_SINKS": "",
+        "ADMIN_SYNC_SOURCES": "",
+        "ADMIN_SYNC_DISPATCH_ENABLED": "false",
+        "ADMIN_SYNC_INTERVAL_SECONDS": "5",
+        "ADMIN_SYNC_LOCK_KEY": "7340733"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-rbac"
+      ]
+    },
+    {
+      "id": "admin-ui",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Admin UI",
+      "description": "Reusable admin UI components and page templates built on @mistralai/ui, with no data or transport logic.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {},
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system"
+      ]
+    },
+    {
+      "id": "admin-views",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Admin views",
+      "description": "Save and share custom table, kanban and timeline views with RBAC-aware visibility and Excel export, plus opt-in per-page import.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {},
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-rbac",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-import-export"
+      ]
+    },
+    {
+      "id": "admin-workflows",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Workflows",
+      "description": "Browse the workflows this app's own deployment runs, follow their recent executions, and launch one with its input, from a Workflows page under Admin.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "ADMIN_WORKFLOWS_API_KEY": "",
+        "ADMIN_WORKFLOWS_CONSOLE_URL": "https://console.mistral.ai/build/workflows",
+        "ADMIN_WORKFLOWS_PREFIX": ""
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-ui",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/admin-rbac"
+      ]
+    },
+    {
+      "id": "agent-run",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Agent Run",
+      "description": "Shared runtime for agent-run features: track runs, reconcile states, import data with previews, and fire signed, idempotent webhooks, with a consistent web interface for data pages.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "visible": false,
+      "envVars": {},
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/agent-run-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system"
+      ]
+    },
+    {
+      "id": "agent-run-approval-gate",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Remediation with approval",
+      "description": "Pause runs for audited approval against declarative rules; the starter cannot approve unless allowed. Approved actions use configured signed write-back or are handed off for manual application.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "AGENT_RUN_APPROVAL_GATE_INVENTORY": "db.accessors.approval_gate:PostgresInventory",
+        "AGENT_RUN_APPROVAL_GATE_RULES": "db.accessors.approval_gate:PostgresRuleStore",
+        "AGENT_RUN_APPROVAL_GATE_AUDIT": "db.accessors.approval_gate:PostgresDecisionAudit",
+        "AGENT_RUN_APPROVAL_GATE_MODEL": "mistral-medium-latest",
+        "AGENT_RUN_APPROVAL_GATE_APPROVERS": "",
+        "AGENT_RUN_APPROVAL_GATE_ALLOW_SELF_APPROVAL": "false",
+        "AGENT_RUN_APPROVAL_GATE_ADMINS": "",
+        "AGENT_RUN_APPROVAL_GATE_WEBHOOK_URL": "",
+        "AGENT_RUN_APPROVAL_GATE_WEBHOOK_SECRET": ""
+      },
+      "rootContributions": {
+        "pyproject": {
+          "excludeNewerPackage": [
+            "mistralai-workflows-plugins-mistralai"
+          ]
+        }
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/agent-run",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/agent-run-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system"
+      ]
+    },
+    {
+      "id": "agent-run-batch-triage",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Scheduled batch triage",
+      "description": "Rank daily operational signals into an explainable shortlist using saved criteria and deduplication, with admin-managed sites and signed, idempotent write-back.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "AGENT_RUN_BATCH_TRIAGE_ADMINS": "",
+        "AGENT_RUN_BATCH_TRIAGE_SITE_STORE": "db.accessors.batch_triage:PostgresSiteStore",
+        "AGENT_RUN_BATCH_TRIAGE_SIGNAL_SOURCE": "db.accessors.batch_triage:PostgresSignalSource",
+        "AGENT_RUN_BATCH_TRIAGE_RUN_REGISTRY": "db.accessors.agent_run:PostgresRunRegistry",
+        "AGENT_RUN_BATCH_TRIAGE_SINK": "mistralai_capabilities.agent_run_batch_triage.sink:WebhookSignalSink",
+        "AGENT_RUN_BATCH_TRIAGE_WEBHOOK_URL": "",
+        "AGENT_RUN_BATCH_TRIAGE_WEBHOOK_SECRET": "",
+        "AGENT_RUN_BATCH_TRIAGE_MODEL": "mistral-medium-latest",
+        "AGENT_RUN_BATCH_TRIAGE_CONCURRENCY": "3",
+        "AGENT_RUN_BATCH_TRIAGE_SCHEDULE_ENABLED": "true",
+        "AGENT_RUN_BATCH_TRIAGE_SCHEDULE_CRON": "0 5 * * *",
+        "AGENT_RUN_BATCH_TRIAGE_SCHEDULE_PREFIX": "{{app_name}}-batch-triage-"
+      },
+      "rootContributions": {
+        "pyproject": {
+          "excludeNewerPackage": [
+            "mistralai-workflows-plugins-mistralai"
+          ]
+        }
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/cli",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/agent-run",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/agent-run-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system"
+      ]
+    },
+    {
+      "id": "agent-run-control-assessment",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Agent Run — Control assessment",
+      "description": "Assess admin-managed systems against an admin-managed control catalogue: scope controls, cite evidence, score families, and publish a live report with severity-ranked findings and reusable verdicts.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "AGENT_RUN_CONTROL_ASSESSMENT_INVENTORY": "db.accessors.control_assessment:PostgresTargetInventory",
+        "AGENT_RUN_CONTROL_ASSESSMENT_CATALOGUE": "worker.agent_run_control_assessment.catalogue:IndexedControlCatalogue",
+        "AGENT_RUN_CONTROL_ASSESSMENT_MODEL": "mistral-medium-latest",
+        "AGENT_RUN_CONTROL_ASSESSMENT_INDEX_CATALOGUE": "true",
+        "AGENT_RUN_CONTROL_ASSESSMENT_INDEX_NAME": "agent_run_control_assessment",
+        "AGENT_RUN_CONTROL_ASSESSMENT_ADMINS": ""
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/cli",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/backend/agents",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/search-index",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/agent-run",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/agent-run-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/tooling/testing"
+      ]
+    },
+    {
+      "id": "agent-run-playbooks",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Run playbooks",
+      "description": "Run owner-editable, shareable playbook graphs with typed artifacts and reusable outputs from the revision snapshotted at launch; others can run or duplicate shared playbooks.",
+      "categories": [
+        "solutions"
+      ],
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "AGENT_RUN_PLAYBOOKS_STEPS": "mistralai_capabilities.agent_run_playbooks.builtin:default_step_registry",
+        "AGENT_RUN_PLAYBOOKS_STORE": "db.accessors.agent_run_playbooks:PostgresPlaybookStore",
+        "AGENT_RUN_PLAYBOOKS_KNOWLEDGE": "mistralai_capabilities.agent_run_playbooks.search_index_knowledge:SearchIndexKnowledgeBase",
+        "AGENT_RUN_PLAYBOOKS_MODEL": "mistral-medium-latest"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/backend/agents",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/search-index",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/agent-run",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/agent-run-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system"
+      ]
+    },
+    {
+      "id": "agent-run-root-cause-analysis",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Root-cause analysis",
+      "description": "Diagnose incidents from fault events, work orders and prior resolutions, routing to specialists; named administrators control record writes.",
+      "categories": [
+        "solutions"
+      ],
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "AGENT_RUN_ROOT_CAUSE_ANALYSIS_SOURCE": "worker.agent_run_root_cause_analysis.records:IndexedRecordStore",
+        "AGENT_RUN_ROOT_CAUSE_ANALYSIS_RUNS": "db.accessors.agent_run:PostgresRunRegistry",
+        "AGENT_RUN_ROOT_CAUSE_ANALYSIS_RATINGS": "db.accessors.root_cause_analysis:PostgresRatingStore",
+        "AGENT_RUN_ROOT_CAUSE_ANALYSIS_SPECIALISTS": "db.accessors.root_cause_analysis:PostgresSpecialistStore",
+        "AGENT_RUN_ROOT_CAUSE_ANALYSIS_ADMINS": "",
+        "AGENT_RUN_ROOT_CAUSE_ANALYSIS_INDEX_RESOLUTIONS": "true",
+        "AGENT_RUN_ROOT_CAUSE_ANALYSIS_INDEX_NAME": "agent_run_root_cause_analysis",
+        "AGENT_RUN_ROOT_CAUSE_ANALYSIS_MODEL": "mistral-medium-latest",
+        "AGENT_RUN_ROOT_CAUSE_ANALYSIS_ROUTER_MODEL": "mistral-small-latest",
+        "AGENT_RUN_ROOT_CAUSE_ANALYSIS_LINK_BEFORE_HOURS": "72",
+        "AGENT_RUN_ROOT_CAUSE_ANALYSIS_LINK_AFTER_HOURS": "48",
+        "AGENT_RUN_ROOT_CAUSE_ANALYSIS_SIMILAR_RESOLUTIONS": "3",
+        "AGENT_RUN_ROOT_CAUSE_ANALYSIS_MAX_STEPS": "8",
+        "AGENT_RUN_ROOT_CAUSE_ANALYSIS_PARALLEL": "4",
+        "AGENT_RUN_ROOT_CAUSE_ANALYSIS_ROUTE_THRESHOLD": "0.6",
+        "AGENT_RUN_ROOT_CAUSE_ANALYSIS_MAX_INCIDENTS": "10",
+        "AGENT_RUN_ROOT_CAUSE_ANALYSIS_MAX_WINDOW_DAYS": "180"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/cli",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/backend/agents",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/search-index",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/agent-run",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/agent-run-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/tooling/testing"
+      ]
+    },
+    {
+      "id": "agent-run-root-cause-analysis-evals",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Root-cause analysis — Evals",
+      "description": "Evaluate root-cause analyses for citation faithfulness and judge calibration, on demand or through an opt-in weekly schedule.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "envVars": {
+        "AGENT_RUN_ROOT_CAUSE_ANALYSIS_EVALS_SCHEDULE_ENABLED": "false",
+        "AGENT_RUN_ROOT_CAUSE_ANALYSIS_EVALS_SCHEDULE_ID": "{{app_name}}-root-cause-eval",
+        "AGENT_RUN_ROOT_CAUSE_ANALYSIS_EVALS_CRON": "0 4 * * 1",
+        "AGENT_RUN_ROOT_CAUSE_ANALYSIS_EVALS_WINDOW_HOURS": "168",
+        "AGENT_RUN_ROOT_CAUSE_ANALYSIS_EVALS_MAX_RUNS": "50",
+        "AGENT_RUN_ROOT_CAUSE_ANALYSIS_EVALS_JUDGE_MODEL": "mistral-small-latest"
+      },
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/backend/cli"
+      ]
+    },
+    {
+      "id": "agent-run-ui",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Agent Run UI",
+      "description": "UI components for agent-run: status, timeline, findings, approval gates, and consoles, with data shapes for backend feeds and a wire layer mapping API responses to props.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {},
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system"
+      ]
+    },
+    {
+      "id": "agents-hello-world",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Agents hello world",
+      "description": "An example tool for the app's agent, with its test: a starting point to copy, never needed by a working app.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "visible": false,
+      "envVars": {},
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/agents"
+      ]
+    },
+    {
+      "id": "annotation",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Annotation",
+      "description": "Annotation engine for projects with versioned question specs, campaigns, JSONL uploads, widgets and review workflows, plus progress, agreement and eval exports. Annotation features depend on it.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "visible": false,
+      "envVars": {
+        "ANNOTATION_ADMINS": "",
+        "ANNOTATION_PROJECT_CREATORS": "",
+        "ANNOTATION_MAX_UPLOAD_BYTES": "104857600",
+        "ANNOTATION_ASSET_STORAGE": "",
+        "ANNOTATION_STORAGE_ROOT": ".data/annotation"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/database/postgres",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth"
+      ]
+    },
+    {
+      "id": "annotation-bucket",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Annotation × Bucket",
+      "description": "Store annotation campaign files in the app bucket for persistence and replica access, unless a filesystem backend or ANNOTATION_ASSET_STORAGE is configured. Activates with annotation and bucket.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "envVars": {
+        "ANNOTATION_BUCKET_PREFIX": "annotation/",
+        "INGESTION_GCS_BUCKET": "",
+        "INGESTION_GCS_SERVICE_ACCOUNT_FILE": "",
+        "INGESTION_GCS_API_ROOT": "",
+        "INGESTION_AZURE_CONTAINER": "",
+        "INGESTION_AZURE_CONNECTION_STRING": "",
+        "INGESTION_AZURE_ACCOUNT_URL": "",
+        "INGESTION_AZURE_USE_WORKLOAD_IDENTITY": "false"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "annotation-image",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Annotation image",
+      "description": "Label images with bounding boxes, overlap-based agreement, and machine precision/recall against signed-off annotations.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {},
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/database/postgres",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/annotation",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/annotation-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/annotation-workspace"
+      ]
+    },
+    {
+      "id": "annotation-pdf",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Annotation PDF",
+      "description": "Display PDFs beside annotation tasks and reviews with text search and source navigation, answer with locations on their pages, and read each uploaded PDF's word layout.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {},
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/database/postgres",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/annotation",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/annotation-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/annotation-workspace",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-review-ui"
+      ]
+    },
+    {
+      "id": "annotation-trace",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Annotation trace",
+      "description": "Store and inspect agent traces as structured items with full chat history and call details. Enables trace validation, structured review, and import from Mistral SDK or legacy JSON formats.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {},
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/database/postgres",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/annotation",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/annotation-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/annotation-workspace"
+      ]
+    },
+    {
+      "id": "annotation-ui",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Annotation UI",
+      "description": "Reusable UI components for annotation workflows, including forms, item views, and campaign screens. Supports nested questions, media handling, and extensible widgets via registration APIs.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {},
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system"
+      ]
+    },
+    {
+      "id": "annotation-workspace",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Annotation workspace",
+      "description": "Core annotation platform with campaigns, projects, and workflows for owners, annotators, and reviewers. Extensible via add-ons that register new item types, answer formats, and campaign pages.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {},
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/database/postgres",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/annotation",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/annotation-ui"
+      ]
+    },
+    {
+      "id": "auth",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Authentication",
+      "description": "Resolve and persist the gateway-asserted caller in Postgres, with authentication integrations for FastAPI and supported deployments.",
+      "categories": [
+        "solutions"
+      ],
+      "default": true,
+      "envVars": {
+        "GATEWAY_OIDC_CLIENT_SECRET": "dev-client-secret",
+        "GATEWAY_SESSION_SECRET": "dev-session-secret-change-me-32b",
+        "KEYCLOAK_ADMIN": "admin",
+        "KEYCLOAK_ADMIN_PASSWORD": "admin",
+        "KEYCLOAK_PORT": "8081"
+      },
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/database/postgres"
+      ]
+    },
+    {
+      "id": "cache-postgres",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Cache — Postgres",
+      "description": "Use Postgres as a cache backend with a dedicated table, eliminating the need for Redis or Valkey when CACHE_URL points to PostgreSQL. Auto-activates with cache and postgres.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "envVars": {},
+      "packages": [
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "chat",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Chat",
+      "description": "Chat web feature and /v1/chat routes fronting the Vibe Agents control plane, with reusable types, contracts and hooks that other capabilities extend.",
+      "categories": [
+        "solutions"
+      ],
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "VIBE_AGENTS_AGENT_NAME": "",
+        "VIBE_AGENTS_TIMEOUT_SECONDS": "30"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/chat-ui",
+        "mistralai-capabilities/backend/agents"
+      ]
+    },
+    {
+      "id": "chat-attached-files",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Attached files",
+      "description": "Upload and cite files in chat with passage-level citations that open in a Files side app, scoped to the caller's conversation and stored outside search ingestion.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "ATTACHED_FILES_MAX_BYTES": "10485760",
+        "ATTACHED_FILES_CLAIM_WINDOW_MINUTES": "1440",
+        "ATTACHED_FILES_READ_WHOLE_CHARS": "16000",
+        "ATTACHED_FILES_TOP_PASSAGES": "8",
+        "ATTACHED_FILES_STORAGE_PREFIX": "attached_files/",
+        "ATTACHED_FILES_SWEEP_ENABLED": "true",
+        "ATTACHED_FILES_SWEEP_SCHEDULE_ID": "{{app_name}}-attached-files-sweep",
+        "ATTACHED_FILES_SWEEP_INTERVAL_SECONDS": "3600"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/cli",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "mistralai-capabilities/database/postgres",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/database/bucket",
+        "mistralai-capabilities/backend/workflows",
+        "mistralai-capabilities/backend/agents",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/chat",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/chat-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-ocr"
+      ]
+    },
+    {
+      "id": "chat-grounded-qa",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Chat — Grounded Q&A",
+      "description": "Answer questions with verifiable citations from a search-indexed knowledge base, scoped to one folder or the full collection.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "CHAT_GROUNDED_QA_INDEX_NAME": "chat_grounded_qa",
+        "CHAT_GROUNDED_QA_SYNC_ENABLED": "true",
+        "CHAT_GROUNDED_QA_SYNC_SCHEDULE_ID": "{{app_name}}-chat-grounded-qa-sync",
+        "CHAT_GROUNDED_QA_SYNC_INTERVAL_SECONDS": "900",
+        "CHAT_GROUNDED_QA_SOURCE_PREFIX": "",
+        "CHAT_GROUNDED_QA_CORPUS_DESCRIPTION": "",
+        "CHAT_GROUNDED_QA_TOP_K": "6",
+        "CHAT_GROUNDED_QA_RELEVANCE_MODEL": "mistral-small-latest",
+        "CHAT_GROUNDED_QA_NOT_FOUND_MESSAGE": "",
+        "CHAT_GROUNDED_QA_INDEXING_MESSAGE": "",
+        "CHAT_GROUNDED_QA_EMPTY_MESSAGE": "",
+        "CHAT_GROUNDED_QA_RETENTION_DAYS": "7",
+        "CHAT_GROUNDED_QA_STARTERS": "[]"
+      },
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/cli",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/backend/workflows",
+        "mistralai-capabilities/backend/agents",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/search-index",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/chat",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/chat-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/tooling/testing"
+      ]
+    },
+    {
+      "id": "chat-guardrail-verdicts",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Chat guardrail verdicts",
+      "description": "Show guardrail verdict badges and scanner details per turn, plus a page listing the caller's refused exchanges with server-side counts.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {},
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/chat",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/chat-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/guardrailing"
+      ]
+    },
+    {
+      "id": "chat-guided-intake",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Guided intake",
+      "description": "Guide intake one requirement at a time with per-owner case tracking and outcomes, using YAML/JSON imports or a CRM-backed catalogue seam.",
+      "categories": [
+        "solutions"
+      ],
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "INTAKE_CATALOG": "db.accessors.guided_intake:PostgresIntake",
+        "INTAKE_CASES": "db.accessors.guided_intake:PostgresIntake"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/cli",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/backend/agents",
+        "mistralai-capabilities/feature/observability",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/chat",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/chat-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system"
+      ]
+    },
+    {
+      "id": "chat-postgres",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Chat — Postgres",
+      "description": "Record chat owners in Postgres for access checks; pre-install sessions without a legacy owner tag return 404 and callers fail closed.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "envVars": {},
+      "packages": [
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "chat-service-assistant",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Service assistant",
+      "description": "Handle orders, billing and cases with domain routing, playbooks and help citations. Each user sees only linked customers; escalation requires customer acceptance.",
+      "categories": [
+        "solutions"
+      ],
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "SERVICE_DESK": "db.accessors.service_desk:PostgresServiceDesk",
+        "SERVICE_ASSISTANT_CONFIG": "",
+        "SERVICE_ASSISTANT_ROUTER_MODEL": "mistral-small-latest"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/cli",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/backend/agents",
+        "mistralai-capabilities/feature/observability",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/chat",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/chat-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/tooling/testing"
+      ]
+    },
+    {
+      "id": "chat-ui",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Chat UI",
+      "description": "Chat UI components built on @mistralai/ui for threads, the composer, sidebar and record cards.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {},
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system"
+      ]
+    },
+    {
+      "id": "chat-voice",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Chat voice",
+      "description": "Chat by voice: dictation in the chat composer and read-aloud on answers, through Voxtral transcription and synthesis routes under /v1/chat-voice.",
+      "categories": [
+        "solutions"
+      ],
+      "envVars": {
+        "MISTRAL_API_KEY": ""
+      },
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/chat"
+      ]
+    },
+    {
+      "id": "code-migration",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Code migration core",
+      "description": "Shared core for code migration: Git imports, artifact registry, language pair profiles, sandbox execution, and API routes.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "visible": false,
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "CODE_MIGRATION_MODEL": "mistral-medium-3-5",
+        "CODE_MIGRATION_CODEBASE_STORE": "db.accessors.code_migration:PostgresCodebaseStore",
+        "CODE_MIGRATION_IMPORT_STORE": "db.accessors.code_migration:PostgresCodebaseStore",
+        "CODE_MIGRATION_ARTIFACT_STORE": "db.accessors.code_migration:PostgresArtifactStore",
+        "CODE_MIGRATION_LANGUAGE_PROFILES": "",
+        "CODE_MIGRATION_IMPORT_MAX_BYTES": "52428800",
+        "CODE_MIGRATION_IMPORT_MAX_FILES": "5000",
+        "CODE_MIGRATION_IMPORT_MAX_FILE_BYTES": "2097152",
+        "CODE_MIGRATION_IMPORT_TIMEOUT_SECONDS": "300",
+        "CODE_MIGRATION_IMPORT_ALLOWED_HOSTS": "",
+        "CODE_MIGRATION_IMPORT_ALLOW_PRIVATE_HOSTS": "false",
+        "CODE_MIGRATION_IMPORT_TOKEN_USERNAME": "x-access-token",
+        "CODE_MIGRATION_SANDBOX": "docker",
+        "CODE_MIGRATION_SANDBOX_IMAGE": "python:3.12-slim",
+        "CODE_MIGRATION_SANDBOX_ALLOW_UNISOLATED": "false",
+        "CODE_MIGRATION_SANDBOX_EXEC_TIMEOUT_SECONDS": "300",
+        "CODE_MIGRATION_SANDBOX_SETUP_TIMEOUT_SECONDS": "900"
+      },
+      "rootContributions": {
+        "pyproject": {
+          "excludeNewerPackage": [
+            "mistral-common"
+          ]
+        }
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/backend/agents",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/code-migration-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system"
+      ]
+    },
+    {
+      "id": "code-migration-codebase-assessment",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Codebase assessment",
+      "description": "Assess legacy codebases, plan migrations with dependency diagrams, and generate reports for repo conversion.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "CODE_MIGRATION_ASSESSMENT_STORE": "db.accessors.code_migration_codebase_assessment:PostgresAssessmentStore",
+        "CODE_MIGRATION_ASSESSMENT_MODEL": "",
+        "CODE_MIGRATION_ASSESSMENT_SUMMARY_CONCURRENCY": "4"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/backend/agents",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/code-migration",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/code-migration-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system"
+      ]
+    },
+    {
+      "id": "code-migration-equivalence-validation",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Equivalence validation",
+      "description": "Prove converted code behaves like legacy programs with sandboxed comparisons whose verdicts come only from runner results, then generate evidence summaries.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "CODE_MIGRATION_EQUIVALENCE_STORE": "db.accessors.code_migration_equivalence_validation:PostgresEquivalenceStore",
+        "CODE_MIGRATION_EQUIVALENCE_BASELINE": "executed",
+        "CODE_MIGRATION_EQUIVALENCE_MODEL": "",
+        "CODE_MIGRATION_EQUIVALENCE_TIMEOUT_SECONDS": "30",
+        "CODE_MIGRATION_EQUIVALENCE_MAX_ATTEMPTS": "2"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/backend/agents",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/code-migration",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/code-migration-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system"
+      ]
+    },
+    {
+      "id": "code-migration-file-conversion",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "File conversion",
+      "description": "Convert single files with repair loops, validation, and review, publishing accepted conversions for equivalence testing.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "CODE_MIGRATION_CONVERSION_STORE": "db.accessors.code_migration_file_conversion:PostgresConversionStore",
+        "CODE_MIGRATION_CONVERSION_MODEL": "",
+        "CODE_MIGRATION_CONVERSION_MAX_ATTEMPTS": "3"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/backend/agents",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/code-migration",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/code-migration-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system"
+      ]
+    },
+    {
+      "id": "code-migration-repo-conversion",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Repo conversion",
+      "description": "Convert entire codebases wave-by-wave with repair loops and a downloadable bundle of accepted conversions.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "CODE_MIGRATION_REPO_CONVERSION_STORE": "db.accessors.code_migration_repo_conversion:PostgresConversionStore",
+        "CODE_MIGRATION_REPO_CONVERSION_BUNDLE_STORE": "",
+        "CODE_MIGRATION_REPO_CONVERSION_MODEL": "",
+        "CODE_MIGRATION_REPO_CONVERSION_MAX_ATTEMPTS": "3",
+        "CODE_MIGRATION_REPO_CONVERSION_CONCURRENCY": "3",
+        "CODE_MIGRATION_REPO_CONVERSION_EXECUTE": "true",
+        "CODE_MIGRATION_REPO_CONVERSION_EXECUTION_TURNS": "3",
+        "INGESTION_S3_REGION": "",
+        "INGESTION_S3_SESSION_TOKEN": ""
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/backend/agents",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/database/bucket",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/code-migration",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/code-migration-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system"
+      ]
+    },
+    {
+      "id": "code-migration-test-generation",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Characterization tests",
+      "description": "Generate characterization tests for legacy codebases before migration, steered by published assessment and plan risks, with sandboxed validation.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "CODE_MIGRATION_TESTGEN_STORE": "db.accessors.code_migration_test_generation:PostgresGeneratedTestStore",
+        "CODE_MIGRATION_TESTGEN_MODEL": "",
+        "CODE_MIGRATION_TESTGEN_MAX_ATTEMPTS": "2",
+        "CODE_MIGRATION_TESTGEN_SANDBOX_ATTEMPTS": "2"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/backend/agents",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/code-migration",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/code-migration-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system"
+      ]
+    },
+    {
+      "id": "code-migration-ui",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Code Migration UI",
+      "description": "UI components and templates for code migration workspaces and summaries; ships no pages or sample data.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {},
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system"
+      ]
+    },
+    {
+      "id": "docs",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Docs",
+      "description": "A Fumadocs documentation site in apps/web at /docs, in the Mistral look: sidebar, table of contents and search over MDX pages the app writes in apps/web/content/docs.",
+      "categories": [
+        "solutions"
+      ],
+      "envVars": {},
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system"
+      ]
+    },
+    {
+      "id": "document-classification",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Document classification",
+      "description": "Classify documents with TF-IDF, LLM or hybrid scores, preserve the prediction, and wait for a human decision.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "MISTRAL_API_KEY": ""
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "mistralai-capabilities/database/postgres",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/database/bucket",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-review",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-review-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system"
+      ]
+    },
+    {
+      "id": "document-classification-collections",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Classify a document collection",
+      "description": "Classify the documents of a collection, its own search index, through the canonical classifier, with experiment snapshots, generic batch dispatch and evaluation reports.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "visible": false,
+      "envVars": {
+        "CLASSIFICATION_COLLECTIONS_INDEX_NAME": "classification_collections"
+      },
+      "packages": [
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "document-classification-field-extraction",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Classify and extract documents",
+      "description": "Wait for an accepted mapped category, extract the pinned schema, and wait for field review.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "visible": false,
+      "envVars": {},
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "document-drawing",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Document drawing",
+      "description": "Import drawings; extract tags and connections from SVG/vector PDFs or OCR scans. Exact vectors auto-accept by default; model/inferred readings need review; files use an authenticated sandboxed proxy.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "visible": false,
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "INGESTION_S3_REGION": "",
+        "INGESTION_S3_SESSION_TOKEN": "",
+        "DRAWING_REPOSITORY": "db.accessors.drawing:PostgresDrawingRepository",
+        "DRAWING_OCR_MODEL": "mistral-ocr-latest",
+        "DRAWING_VISION_MODEL": "mistral-large-4",
+        "DRAWING_VISION_REASONING_EFFORT": "low",
+        "DRAWING_OCR_TILE_PX": "800",
+        "DRAWING_MAX_TILES": "80",
+        "DRAWING_MODEL_CONCURRENCY": "3",
+        "DRAWING_UPLOAD_MAX_BYTES": "50000000",
+        "DRAWING_AUTO_ACCEPT": "exact",
+        "DRAWING_TAG_PATTERNS": ""
+      },
+      "rootContributions": {
+        "pyproject": {
+          "excludeNewerPackage": [
+            "mistral-common"
+          ]
+        }
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/cli",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "mistralai-capabilities/database/postgres",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/database/bucket",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/backend/agents",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-drawing-ui"
+      ]
+    },
+    {
+      "id": "document-drawing-compliance-check",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Document drawing compliance check",
+      "description": "Check floor plans against rule packs after facts are reviewed, showing evidence-backed violations and grounded explanations.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "DRAWING_COMPLIANCE_RULE_PACK": "",
+        "DRAWING_COMPLIANCE_CHECK_MODEL": "mistral-large-4"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/backend/agents",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-drawing-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-drawing",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/chat"
+      ]
+    },
+    {
+      "id": "document-drawing-hazard-review",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Document drawing hazard review",
+      "description": "Agentic safety pre-screen for P&IDs: a model walks tags and documents to propose findings and fixes; code checks every claim and places each fix.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "DRAWING_HAZARD_REVIEW_INDEX_NAME": "drawing_hazard_review",
+        "DRAWING_HAZARD_REVIEW_DOCUMENTS": "db.accessors.drawing_hazard_review:index_engineering_documents",
+        "DRAWING_HAZARD_REVIEW_STORE": "db.accessors.drawing_hazard_review:PostgresHazardRunStore",
+        "DRAWING_HAZARD_REVIEW_MODEL": "mistral-large-4",
+        "DRAWING_HAZARD_REVIEW_DOCUMENT_MAX_BYTES": "10485760"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/backend/agents",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-drawing-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/chat",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-drawing",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-drawing-sheet-library",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/search-index"
+      ]
+    },
+    {
+      "id": "document-drawing-revision-compare",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Document drawing revision compare",
+      "description": "Compare two reviewed drawing revisions from accepted items: compute changes, show cited impact summaries and refuse unreviewed revisions.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "DRAWING_REVISION_COMPARE_STORE": "db.accessors.drawing_revision_compare:PostgresRevisionCompareRunStore",
+        "DRAWING_REVISION_COMPARE_MODEL": "mistral-large-4"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "mistralai-capabilities/database/postgres",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-drawing",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-drawing-sheet-library",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/backend/agents",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-drawing-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/chat"
+      ]
+    },
+    {
+      "id": "document-drawing-sheet-library",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Document drawing sheet library",
+      "description": "Library of engineering drawings: upload, review, and browse sheets with tags, connections, and revision summaries.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "DRAWING_SUMMARY_MODEL": "mistral-large-4",
+        "DRAWING_SHEET_LIBRARY_AUTO_SUMMARY": "false"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "mistralai-capabilities/database/postgres",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/database/bucket",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/backend/agents",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-drawing-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-drawing"
+      ]
+    },
+    {
+      "id": "document-drawing-topology-qa",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Ask a drawing",
+      "description": "Answer topology questions from reviewed P&ID tags, highlighting tool-cited tags and dropping citations the tools did not return.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "MISTRAL_API_KEY": ""
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/backend/agents",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/chat",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/chat-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-drawing",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-drawing-sheet-library",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-drawing-ui"
+      ]
+    },
+    {
+      "id": "document-drawing-ui",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Document drawing UI",
+      "description": "Document drawing UI components: viewer, toolbar, overlays, findings, tag inspector, and library pages for engineering drawings.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {},
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system"
+      ]
+    },
+    {
+      "id": "document-fraud-workflow",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Document fraud assessment",
+      "description": "Detect document inconsistencies with rule-based or model-judged checks and evidence citations; unrunnable checks are reported as to-be-checked.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "INGESTION_S3_REGION": "",
+        "INGESTION_S3_SESSION_TOKEN": "",
+        "DOCUMENT_FRAUD_RULE_SET_PACKAGE": "worker.fraud_rule_sets",
+        "DOCUMENT_FRAUD_SOURCE_PACKAGE": "worker.fraud_sources",
+        "DOCUMENT_FRAUD_OCR_MODEL": "mistral-ocr-latest",
+        "DOCUMENT_FRAUD_REASONING_MODEL": "mistral-medium-latest",
+        "DOCUMENT_FRAUD_LANGUAGE": "English"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/database/bucket"
+      ]
+    },
+    {
+      "id": "document-fraud-workflow-fastapi",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Document fraud assessment — API",
+      "description": "Document fraud assessment via FastAPI with uploads, polling and typed result timelines, each run owned by the user who started it.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "envVars": {},
+      "packages": [
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "document-ocr",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Document OCR",
+      "description": "Reusable owner-scoped document OCR with persisted results, configuration fingerprints and concurrent request deduplication. Runs inside workflow activities without a review or frontend dependency.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "DOCUMENT_OCR_MODEL": "",
+        "DOCUMENT_OCR_MAX_PAGES": "",
+        "DOCUMENT_OCR_TIMEOUT_SECONDS": "120",
+        "DOCUMENT_REVIEW_OCR_MODEL": "mistral-ocr-latest",
+        "DOCUMENT_REVIEW_MAX_PAGES": "20"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/workflows",
+        "mistralai-capabilities/database/postgres"
+      ]
+    },
+    {
+      "id": "document-review",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Document review foundation",
+      "description": "Shared document infrastructure with versioned schemas, OCR, extraction, and analytics for review applications.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "visible": false,
+      "envVars": {
+        "INGESTION_S3_REGION": "",
+        "INGESTION_S3_SESSION_TOKEN": "",
+        "DOCUMENT_REVIEW_DOCUMENT_STORE": "worker.document_review.runtime:bucket_document_store",
+        "DOCUMENT_REVIEW_OCR_MODEL": "mistral-ocr-latest",
+        "DOCUMENT_REVIEW_EXTRACTION_MODEL": "mistral-medium-latest",
+        "DOCUMENT_REVIEW_SCHEMA_REGISTRY": "db.accessors.document_review:PostgresSchemaRegistry",
+        "DOCUMENT_REVIEW_SCHEMA_HOOKS": "",
+        "DOCUMENT_REVIEW_EVENT_STORE": "db.accessors.document_review:PostgresEventStore",
+        "DOCUMENT_REVIEW_RESULT_SINK": "worker.document_review.runtime:NoOpResultSink",
+        "DOCUMENT_REVIEW_WEBHOOK_URL": "",
+        "DOCUMENT_REVIEW_MAX_BYTES": "20971520",
+        "DOCUMENT_REVIEW_MAX_PAGES": "20",
+        "DOCUMENT_REVIEW_PAGE_IMAGE_WIDTH": "1600",
+        "DOCUMENT_EXTRACTION_MAX_DOWNLOAD_BYTES": "268435456",
+        "DOCUMENT_EXTRACTION_MAX_PAGES": "1000",
+        "DOCUMENT_EXTRACTION_MAX_PREPARED_BYTES": "536870912",
+        "DOCUMENT_EXTRACTION_MAX_RENDER_WIDTH": "8192",
+        "DOCUMENT_EXTRACTION_MAX_RENDER_HEIGHT": "8192",
+        "DOCUMENT_EXTRACTION_MAX_RENDER_PIXELS": "16000000"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-ocr",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-review-ui",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "mistralai-capabilities/database/postgres",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/database/bucket",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth"
+      ]
+    },
+    {
+      "id": "document-review-checks",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Document checks",
+      "description": "Run configurable, versioned checks over approved documents without OCR or extraction, preserving inputs and decisions.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "DOCUMENT_REVIEW_CHECKS_REFERENCE_STORE": "db.accessors.document_review_checks:PostgresReferenceStore",
+        "DOCUMENT_REVIEW_CHECKS_SET_STORE": "db.accessors.document_review_checks:PostgresCheckSetStore",
+        "DOCUMENT_REVIEW_CHECKS_RUN_STORE": "db.accessors.document_review_checks:PostgresRunStore"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-review",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-review-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-review-field-extraction"
+      ]
+    },
+    {
+      "id": "document-review-comparison",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Document comparison",
+      "description": "Compare two field-extraction documents of the same type, aligning items, judging differences and exporting comparison evidence.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "DOCUMENT_COMPARISON_MODEL": "mistral-medium-latest",
+        "DOCUMENT_COMPARISON_REFERENCES": "worker.document_review_comparison.sources:default_sources"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "mistralai-capabilities/database/postgres",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/database/bucket",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-review",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-review-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-review-field-extraction"
+      ]
+    },
+    {
+      "id": "document-review-field-extraction",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "document-review-field-extraction",
+      "description": "Extract and review fields or entities from documents with OCR, reconciliation, and nested editing support.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "DOCUMENT_EXTRACTION_ADVANCE_TIMEOUT_MINUTES": "5"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "mistralai-capabilities/database/postgres",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/database/bucket",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-review",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-review-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-review-schema-builder"
+      ]
+    },
+    {
+      "id": "document-review-field-extraction-observability",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Document review observability",
+      "description": "Trace document OCR, extraction and comparison with performance metrics and error types, never document content.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "envVars": {},
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "org-3fbdc95a16ce4532b77fe8836f047a29/tooling/testing"
+      ]
+    },
+    {
+      "id": "document-review-schema-builder",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Document schema builder",
+      "description": "Build and trial versioned document schemas with typed fields, nested definitions, and extraction instructions.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "DOCUMENT_REVIEW_SCHEMA_MODEL": "mistral-medium-latest",
+        "DOCUMENT_REVIEW_SCHEMA_JOB_TIMEOUT_MINUTES": "20"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "mistralai-capabilities/database/postgres",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/database/bucket",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-review",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-review-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system"
+      ]
+    },
+    {
+      "id": "document-review-ui",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Document Review UI",
+      "description": "Document review UI components built on @mistralai/ui for evidence navigation, typed fields and tables, review queues and compact workspaces.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {},
+      "rootContributions": {
+        "bunfig": {
+          "minimumReleaseAgeExcludes": [
+            "@mistralai/ui-addon-document-viewer"
+          ]
+        }
+      },
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system"
+      ]
+    },
+    {
+      "id": "evals",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Evals",
+      "description": "Generic dataset and workflow evaluation: typed target registration, explicit input mapping, prediction and reviewed output selection, versioned evaluators, thresholds and coverage.",
+      "categories": [
+        "solutions"
+      ],
+      "envVars": {},
+      "rootContributions": {
+        "pyproject": {
+          "excludeNewerPackage": [
+            "mistralai-workflows-plugins-evaluations"
+          ]
+        }
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/cli",
+        "mistralai-capabilities/backend/workflows"
+      ]
+    },
+    {
+      "id": "evals-agents",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Evals Agents",
+      "description": "Agents evaluation integration; automatically installed with evals and agents.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "EVAL_SCHEDULE_ENABLED": "false",
+        "EVAL_SCHEDULE_ID": "{{app_name}}-agent-eval",
+        "EVAL_CRON": "0 3 * * *",
+        "EVAL_LOCAL": "false",
+        "EVAL_SYSTEM_NAME": "scheduled",
+        "FEEDBACK_HARVEST_ENABLED": "false",
+        "FEEDBACK_HARVEST_SCHEDULE_ID": "{{app_name}}-feedback-harvest",
+        "FEEDBACK_HARVEST_CRON": "0 4 * * *",
+        "FEEDBACK_HARVEST_WINDOW_HOURS": "24",
+        "FEEDBACK_EVALUATION_NAME": "user_feedback",
+        "FEEDBACK_JUDGE_MODEL": "mistral-small-latest",
+        "FEEDBACK_RELEVANCE_THRESHOLD": "0.5",
+        "FEEDBACK_MIN_RECORDS_TO_EVALUATE": "10",
+        "FEEDBACK_DATASET_NAME_PREFIX": "chat-feedback",
+        "FEEDBACK_PROJECT_NAME": "Chat feedback",
+        "FEEDBACK_OPTIMIZE_ENABLED": "false",
+        "FEEDBACK_OPTIMIZE_SCHEDULE_ID": "{{app_name}}-prompt-optimization",
+        "FEEDBACK_OPTIMIZE_CRON": "0 5 * * 0",
+        "FEEDBACK_OPTIMIZE_ITERATIONS": "8",
+        "FEEDBACK_OPTIMIZE_PARETO_SIZE": "3",
+        "FEEDBACK_OPTIMIZE_MINIBATCH_SIZE": "5",
+        "FEEDBACK_OPTIMIZE_HOLDOUT": "0.2",
+        "FEEDBACK_OPTIMIZE_PATIENCE": "3",
+        "FEEDBACK_OPTIMIZE_RANDOM_SEED": "42",
+        "FEEDBACK_OPTIMIZE_REFLECTION_MODEL": "mistral-small-latest",
+        "FEEDBACK_OPTIMIZE_MUTATION_MODEL": "mistral-large-latest"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/feature/observability",
+        "mistralai-capabilities/backend/cli",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/tooling/testing"
+      ]
+    },
+    {
+      "id": "evals-document-classification",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Document classification evaluation",
+      "description": "Prediction-only classification evaluation with explicit taxonomy and prompt artifacts, reference-based input mapping, and independent machine and reviewed category scoring.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "envVars": {},
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "evals-search",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Evals Search",
+      "description": "Search evaluation integration; automatically installed with evals and search-index.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "envVars": {},
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/backend/cli"
+      ]
+    },
+    {
+      "id": "experiments",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Experiments",
+      "description": "Feature-agnostic experiment framework: manage variants, artifacts, promotions, and results with seed-based YAML loading.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {},
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/evals",
+        "mistralai-capabilities/database/postgres"
+      ]
+    },
+    {
+      "id": "experiments-workflow-batch",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Experiments with workflow batches",
+      "description": "Optional registered-target experiment execution over persisted workflow batch manifests, with owner-scoped plan snapshots and paginated record storage.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "fastapi-auth",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "FastAPI — Auth",
+      "description": "FastAPI authentication integration: owns identity gate/store, user-store adapter, and mounts authenticated API routes. Auto-activates with FastAPI and auth.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "envVars": {
+        "IDENTITY_HEADER_USER_EMAIL": "x-user-email",
+        "IDENTITY_HEADER_USER_ID": "x-user-id",
+        "USER_UPSERT_TTL_SECONDS": "60"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "fastapi-cache",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "FastAPI — Cache",
+      "description": "FastAPI × Cache integration: starts/stops cache at startup/shutdown and exposes reachability in /api/health without blocking /api/health/ready. Auto-activates with FastAPI and cache.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "packages": [
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "fastapi-workflows-auth",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "FastAPI — Workflows Auth",
+      "description": "FastAPI × workflows auth: workflow HTTP routes with durable ownership, idempotency and configurable payload encryption. Auto-activates with FastAPI, auth and workflows.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/database/postgres"
+      ]
+    },
+    {
+      "id": "fastmcp-agents",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "FastMCP × Agents",
+      "description": "Connect the MCP server to the agent directly by default in dev, Compose and Helm; use a workspace connector on Mistral Apps or with MCP_CONNECTOR_ENABLED. Auto-activates with FastMCP and agents.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "envVars": {
+        "AGENT_MCP_URL": "http://localhost:3002/mcp",
+        "MCP_CONNECTOR_ENABLED": "false",
+        "MCP_CONNECTOR_NAME": "mcp-{{app_name}}",
+        "MCP_CONNECTOR_VISIBILITY": "shared_workspace",
+        "MCP_CONNECTOR_URL": ""
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "fastmcp-apps",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "MCP Apps",
+      "description": "MCP Apps on the app's MCP server: each app is a server contribution with a ui:// view rendered by an MCP Apps host.",
+      "categories": [
+        "solutions"
+      ],
+      "envVars": {
+        "MCP_APP_UI_URL": "",
+        "MCP_APP_FRAME_SECRET": "dev-mcp-app-frame-secret-change-me",
+        "MCP_APP_VIEW_SECRET": ""
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/backend/fastmcp"
+      ]
+    },
+    {
+      "id": "fastmcp-apps-web",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "MCP Apps — whole app panel",
+      "description": "Build the web app as one self-contained view and open it beside the chat in Vibe. Activates when MCP Apps and the design system are both effective.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "packages": [
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "grafana-dashboard",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Grafana dashboards",
+      "description": "Grafana dashboards over Prometheus metrics: one each for API, LLM, Postgres and workflows, plus a shared App - Metrics dashboard.",
+      "categories": [
+        "solutions"
+      ],
+      "envVars": {
+        "GRAFANA_PORT": "3300",
+        "GRAFANA_ADMIN_PASSWORD": "admin"
+      },
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/feature/observability"
+      ]
+    },
+    {
+      "id": "guardrailing",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Guardrailing",
+      "description": "Fail-closed prompt/response classification: refuses unsafe messages, keeps judge answers in cache, and uses pgvector similarity scanner.",
+      "categories": [
+        "solutions"
+      ],
+      "envVars": {
+        "GUARDRAIL_ENABLED": "true",
+        "MISTRAL_API_KEY": "",
+        "GUARDRAIL_INPUT_ENABLED": "true",
+        "GUARDRAIL_OUTPUT_ENABLED": "false",
+        "GUARDRAIL_ERROR_MESSAGE": "I couldn't run my safety check just now, so I can't continue with this. Please try again in a moment.",
+        "GUARDRAIL_SIMILARITY_ENABLED": "true",
+        "GUARDRAIL_EMBEDDINGS_TABLE": "guardrail_embeddings",
+        "GUARDRAIL_SIMILARITY_THRESHOLD": "0.90",
+        "GUARDRAIL_SIMILARITY_TOP_K": "2",
+        "GUARDRAIL_LLM_MODEL": "mistral-small-latest",
+        "GUARDRAIL_MODERATION_MODEL": "mistral-moderation-latest",
+        "GUARDRAIL_MODERATION_CATEGORIES": "[]",
+        "GUARDRAIL_MODERATION_THRESHOLDS": "{}",
+        "GUARDRAIL_ALLOWED_TOPICS": "[]",
+        "GUARDRAIL_FORBIDDEN_TOPICS": "[]",
+        "GUARDRAIL_TIMEOUT_SECONDS": "15.0"
+      },
+      "rootContributions": {
+        "pyproject": {
+          "excludeNewerPackage": [
+            "mistralai-guardrails"
+          ]
+        }
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/cli",
+        "mistralai-capabilities/database/postgres",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/database/cache",
+        "mistralai-capabilities/backend/agents",
+        "mistralai-capabilities/backend/workflows"
+      ]
+    },
+    {
+      "id": "guardrailing-chat",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Guardrailing — Chat",
+      "description": "Show session-owned verdicts and refusal counts in chat, plus policy settings readable by any signed-in user. Auto-activates with guardrailing and chat.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "envVars": {},
+      "packages": [
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "guardrailing-eval",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Guardrailing Eval",
+      "description": "Measure moderation/guardrail policy quality: shared metrics, fail-closed label contract, and scanner→harness seam for evaluation harnesses.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {},
+      "rootContributions": {
+        "pyproject": {
+          "excludeNewerPackage": [
+            "mistralai-evaluations"
+          ]
+        }
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/evals",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/guardrailing"
+      ]
+    },
+    {
+      "id": "hello-world",
+      "kind": "feature",
+      "version": "0.1.1",
+      "title": "Hello world",
+      "description": "A Hello world page and a GET /api/hello-world endpoint answering 200. A demo of the managed capability registry.",
+      "categories": [],
+      "envVars": {},
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "mistral-design-system",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Mistral Design System",
+      "description": "Mistral’s design system for apps/web with theme, fonts, sidebar shell, and shared page components.",
+      "categories": [
+        "solutions"
+      ],
+      "default": true,
+      "envVars": {},
+      "rootContributions": {
+        "packageJson": {
+          "overrides": {
+            "@mistral/common": "file:./node_modules/@mistralai/ui/node_modules/@mistral/common",
+            "@mistral/i18n": "file:./node_modules/@mistralai/ui/node_modules/@mistral/i18n",
+            "@mistral/markdown": "file:./node_modules/@mistralai/ui/node_modules/@mistral/markdown",
+            "@mistral/next-hotkey": "file:./node_modules/@mistralai/ui/node_modules/@mistral/next-hotkey",
+            "@mistralai/ui": "155.0.0",
+            "@pierre/diffs": "1.6.2",
+            "dompurify": "3.5.0",
+            "katex": "0.18.10",
+            "next": "16.5.1",
+            "postcss-selector-parser": "6.1.6",
+            "use-intl": "4.14.9",
+            "zod": "4.6.7"
+          }
+        },
+        "bunfig": {
+          "minimumReleaseAgeExcludes": [
+            "@mistralai/ui"
+          ]
+        }
+      },
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/frontend/tanstack-start"
+      ]
+    },
+    {
+      "id": "plugins",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Vibe Plugin",
+      "description": "Vibe Plugin for Vibe Work and Vibe CLI, exposing the app’s MCP tools, skills, and Knowledge for seamless integration.",
+      "categories": [
+        "solutions"
+      ],
+      "envVars": {},
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/backend/fastmcp"
+      ]
+    },
+    {
+      "id": "search-feedback",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Search Feedback",
+      "description": "Inline grounded-answer card with user ratings, Postgres feedback store, AI Studio evaluation mirror, and text fallback tool.",
+      "categories": [
+        "solutions"
+      ],
+      "envVars": {
+        "SEARCH_FEEDBACK_REQUIRE_VIEW_NONCE": "true"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/backend/fastmcp",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/fastmcp-apps",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/feature/observability",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/search-schemas"
+      ]
+    },
+    {
+      "id": "search-index",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Search Index",
+      "description": "App-owned search indexes with hybrid retrieval over text, documents, images and audio from your bucket, declared by schema and provisioned by CLI.",
+      "categories": [
+        "solutions"
+      ],
+      "envVars": {
+        "SEARCH_INDEX_DEFAULT_INDEX_NAME": "default",
+        "SEARCH_INDEX_MAX_FILE_BYTES": "52428800"
+      },
+      "rootContributions": {
+        "pyproject": {
+          "excludeNewerPackage": [
+            "mistral-common",
+            "mistralai-search-toolkit",
+            "mistralai-search-toolkit-storage-s3",
+            "mistralai-workflows-plugins-search"
+          ]
+        }
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/cli",
+        "mistralai-capabilities/backend/workflows",
+        "mistralai-capabilities/backend/agents",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/database/bucket"
+      ]
+    },
+    {
+      "id": "search-index-backend-postgres",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Search Index Postgres Backend",
+      "description": "Store a search index in your app's own Postgres instead of the Mistral API, chosen per index by its schema.",
+      "categories": [
+        "solutions"
+      ],
+      "envVars": {},
+      "rootContributions": {
+        "pyproject": {
+          "excludeNewerPackage": [
+            "mistralai-search-toolkit-plugins-postgres"
+          ]
+        }
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/search-index",
+        "mistralai-capabilities/database/postgres"
+      ]
+    },
+    {
+      "id": "search-knowledge-augmentation",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Search knowledge augmentation",
+      "description": "Answer questions from a knowledge base and a curated cache of expert-validated answers, with a review queue whose validations grow the cache.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "SEARCH_KNOWLEDGE_AUGMENTATION_MODEL": "mistral-medium-latest",
+        "SEARCH_KNOWLEDGE_AUGMENTATION_TOP_K": "3",
+        "SEARCH_KNOWLEDGE_AUGMENTATION_INGEST_TOP_K": "5",
+        "SEARCH_KNOWLEDGE_AUGMENTATION_RECENCY_WEIGHT": "0.2",
+        "SEARCH_KNOWLEDGE_AUGMENTATION_RECENCY_DECAY": "0.01",
+        "SEARCH_KNOWLEDGE_AUGMENTATION_EMBED_MODEL": "mistral-embed",
+        "SEARCH_KNOWLEDGE_AUGMENTATION_INDEX_NAME": "search_knowledge_augmentation",
+        "SEARCH_KNOWLEDGE_AUGMENTATION_REVIEWERS": ""
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/search-index"
+      ]
+    },
+    {
+      "id": "search-knowledge-augmentation-ui",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Search knowledge augmentation UI",
+      "description": "Expert review pages for knowledge augmentation: ask questions, review and validate their answers, and curate the validated-answers cache.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {},
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/document-review-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/search-knowledge-augmentation"
+      ]
+    },
+    {
+      "id": "search-rag",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Search RAG",
+      "description": "Review RAG cases with per-passage relevance verdicts, answer quality checks, and inter-annotator passage agreement.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {},
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/database/postgres",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/annotation",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/annotation-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/annotation-workspace",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/annotation-trace",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/search-schemas"
+      ]
+    },
+    {
+      "id": "search-schemas",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Search Schemas",
+      "description": "Shared Pydantic data contracts for search/RAG gold sets (v1/v2), retrieved passages, and user-feedback wire/OTel schemas.",
+      "categories": [
+        "solutions"
+      ],
+      "visible": false,
+      "envVars": {},
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core"
+      ]
+    },
+    {
+      "id": "voice",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Voice",
+      "description": "Managed Mistral Voice Agents runtime for browser and phone calls, with call store, tool gateway, guardrails, transcript redaction, and recordings. Installed as a dependency of voice features.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "visible": false,
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "VOICE_LLM_MODEL": "mistral-medium-3-5",
+        "VOICE_STT_MODEL": "voxtral-mini-transcribe-realtime-3",
+        "VOICE_TTS_MODEL": "voxtral-mini-tts-3",
+        "VOICE_DEFAULT_VOICE_ID": "",
+        "VOICE_LANGUAGE": "",
+        "VOICE_REDACT_TRANSCRIPTS": "true",
+        "VOICE_RECORD_CALLS": "false",
+        "VOICE_MAX_CALL_SECONDS": "1800",
+        "VOICE_TELEPHONY": "",
+        "LIVEKIT_URL": "",
+        "LIVEKIT_API_KEY": "",
+        "LIVEKIT_API_SECRET": "",
+        "LIVEKIT_SIP_OUTBOUND_TRUNK_ID": "",
+        "VOICE_INBOUND_ROUTES": "{}",
+        "VOICE_SMS_SENDER": "",
+        "TWILIO_ACCOUNT_SID": "",
+        "TWILIO_AUTH_TOKEN": "",
+        "VOICE_SMS_FROM": "",
+        "INGESTION_S3_REGION": "",
+        "INGESTION_S3_SESSION_TOKEN": ""
+      },
+      "rootContributions": {
+        "bunfig": {
+          "minimumReleaseAgeExcludes": [
+            "@mistralai/voice-agents"
+          ]
+        }
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "mistralai-capabilities/database/postgres",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/database/bucket",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/backend/agents",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/guardrailing",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/voice-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/tooling/testing"
+      ]
+    },
+    {
+      "id": "voice-call-wrapup",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Voice call wrap-up",
+      "description": "Generate structured wrap-ups with summaries, dispositions, action items and sentiment trends from the finished voice calls this capability observes.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "VOICE_CALL_WRAPUP_FEATURES": "",
+        "VOICE_CALL_WRAPUP_MODEL": "mistral-medium-3-5",
+        "VOICE_CALL_TICKET_SINK": "db.accessors.voice_call_wrapup:PostgresTicketSink",
+        "VOICE_CALL_DISPOSITION_TAXONOMY": ""
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/voice-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/voice"
+      ]
+    },
+    {
+      "id": "voice-cited-answers",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Cited voice answers",
+      "description": "Hands-free voice calls that answer from your document library with citations validated against passages retrieved in that call, effective-date filtering, and multilingual policy checks.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "VOICE_ANSWERS_TITLE": "Ask by voice",
+        "VOICE_ANSWERS_ORGANIZATION": "",
+        "KNOWLEDGE_SOURCE": "worker.voice_cited_answers.library:IndexKnowledgeSource",
+        "VOICE_ANSWERS_INDEX_NAME": "voice_cited_answers",
+        "VOICE_ANSWERS_ADVICE_MESSAGE": "I can only give general information from the documents, not advice on your own situation. Please speak to an advisor for that.",
+        "VOICE_ANSWERS_ADVICE_LINK": "",
+        "VOICE_ANSWERS_POLICY_MODEL": "mistral-small-latest",
+        "VOICE_ANSWERS_MAX_DOCUMENT_BYTES": "10485760",
+        "VOICE_ANSWERS_SYNC_ENABLED": "true",
+        "VOICE_ANSWERS_SYNC_SCHEDULE_ID": "{{app_name}}-voice-cited-answers-sync",
+        "VOICE_ANSWERS_SYNC_INTERVAL_SECONDS": "900"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/cli",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/search-index",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/voice",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/chat-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/voice-ui"
+      ]
+    },
+    {
+      "id": "voice-filling",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Voice Filling",
+      "description": "Standalone browser-microphone form filling with realtime transcription, model extraction and Postgres history; it does not run on voice calls.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "VOICE_FILLING_TRIGGER_CHARS": "200",
+        "VOICE_FILLING_TRIGGER_SILENCE_SECONDS": "1.5",
+        "VOICE_FILLING_TRIGGER_MAX_WAIT_SECONDS": "15.0",
+        "VOICE_FILLING_MIN_CONFIDENCE": "0.6",
+        "VOICE_FILLING_TRANSCRIPTION_MODEL": "voxtral-mini-transcribe-realtime-3",
+        "VOICE_FILLING_DIARIZE": "true",
+        "VOICE_FILLING_EXTRACTION_MODEL": "mistral-medium-latest",
+        "VOICE_FILLING_FINAL_PASS": "true",
+        "VOICE_FILLING_FINAL_PASS_MODEL": "mistral-large-4",
+        "VOICE_FILLING_SESSION_TTL_SECONDS": "900.0",
+        "VOICE_FILLING_SESSION_STORE": "db.accessors.voice_filling:PostgresSessionStore",
+        "VOICE_FILLING_REDACT_TRANSCRIPTS": "true",
+        "VOICE_FILLING_MAX_SESSIONS": "100",
+        "VOICE_FILLING_MAX_SESSIONS_PER_USER": "3",
+        "VOICE_FILLING_MAX_SESSION_SECONDS": "1800.0"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/database/postgres",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/voice-ui"
+      ]
+    },
+    {
+      "id": "voice-guided-outreach",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Guided voice outreach",
+      "description": "Run scripted follow-up calls with operator oversight, verifying identity before disclosure; safety rules stop and escalate calls, with slot booking and case management.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "OUTREACH_CASE_SOURCE": "db.accessors.voice_guided_outreach:PostgresOutreachCases",
+        "SCHEDULING_SLOTS": "db.accessors.voice_guided_outreach:PostgresSchedulingSlots",
+        "VOICE_OUTREACH_TRIAGE_MODEL": "mistral-small-latest",
+        "VOICE_OUTREACH_TRIAGE_ON_ERROR": "applies",
+        "VOICE_OUTREACH_LLM_MODEL": "",
+        "VOICE_OUTREACH_VOICE_ID": ""
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "mistralai-capabilities/database/postgres",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/voice-ui",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/voice"
+      ]
+    },
+    {
+      "id": "voice-live-call-insights",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Live call insights",
+      "description": "Supervisor dashboard for live voice call scoring, rubric-based alerts, and SSE-driven turn-by-turn insights.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "LIVE_INSIGHTS_FEATURES": "",
+        "LIVE_INSIGHTS_DEFAULT_RUBRICS": "{}",
+        "LIVE_INSIGHTS_SCORING_MODEL": "mistral-small-latest",
+        "LIVE_INSIGHTS_RUBRIC_STORE": "db.accessors.voice_live_call_insights:PostgresRubricStore"
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/voice",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/voice-ui"
+      ]
+    },
+    {
+      "id": "voice-ui",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Voice UI",
+      "description": "Voice UI components built on @mistralai/ui for session panels, transcripts, call logs and outreach workflows.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {},
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system"
+      ]
+    },
+    {
+      "id": "voice-verified-self-service",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Verified voice self-service",
+      "description": "Hands-free voice banking with identity verification, balance reads, transfers, confirmations, and daily limits. Verification fails closed without an SMS sender.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "envVars": {
+        "MISTRAL_API_KEY": "",
+        "ACCOUNT_DIRECTORY": "db.accessors.voice_self_service:PostgresAccountDirectory",
+        "SELF_SERVICE_ADMINS": "",
+        "SELF_SERVICE_MAX_FAILED_CHECKS": "3",
+        "SELF_SERVICE_CODE_TTL_SECONDS": "300",
+        "SELF_SERVICE_PROPOSAL_TTL_SECONDS": "120",
+        "SELF_SERVICE_WELCOME_MESSAGE": "Hello. Before I can help with your accounts I need to check who you are. Please tell me your full name and your date of birth."
+      },
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/fastapi",
+        "mistralai-capabilities/frontend/tanstack-start",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/mistral-design-system",
+        "mistralai-capabilities/database/postgres",
+        "mistralai-capabilities/backend/workflows",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/auth",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/voice",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/feature/voice-ui"
+      ]
+    },
+    {
+      "id": "vulnerable-demo",
+      "kind": "feature",
+      "version": "0.1.0",
+      "title": "Vulnerable demo (do not install)",
+      "description": "A test fixture for dependency scanners such as VulnDoctor: it pins old npm and PyPI releases with known, public critical advisories and contributes nothing to an app. Do not install it.",
+      "categories": [],
+      "envVars": {},
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": []
+    },
+    {
+      "id": "workflow-batch",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Workflow batch",
+      "description": "Durable manifests and bounded dispatch of registered workflows, with persisted progress, cancellation and selective retries.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "packages": [
+        "py",
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/workflows",
+        "mistralai-capabilities/database/postgres"
+      ]
+    },
+    {
+      "id": "workflows-hello-world",
+      "kind": "feature",
+      "version": "0.1.102",
+      "title": "Workflows hello world",
+      "description": "An example workflow and activity in the worker, with its test: a starting point to copy, never needed by a working app.",
+      "categories": [
+        "solutions"
+      ],
+      "default": false,
+      "visible": false,
+      "envVars": {},
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core",
+        "mistralai-capabilities/backend/workflows"
+      ]
+    },
+    {
+      "id": "code-quality",
+      "kind": "tooling",
+      "version": "0.1.102",
+      "title": "Code quality",
+      "description": "Opinionated repository quality tooling: formatting, linting, type-checking, auditing, and pre-commit hooks across languages.",
+      "categories": [
+        "solutions"
+      ],
+      "default": true,
+      "envVars": {},
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core"
+      ]
+    },
+    {
+      "id": "github-automation",
+      "kind": "tooling",
+      "version": "0.1.102",
+      "title": "GitHub automation",
+      "description": "Default GitHub CI with jobs that activate for installed capabilities, plus Renovate and the Solutions security gate.",
+      "categories": [
+        "solutions"
+      ],
+      "default": true,
+      "envVars": {},
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "org-3fbdc95a16ce4532b77fe8836f047a29/tooling/code-quality",
+        "org-3fbdc95a16ce4532b77fe8836f047a29/tooling/testing"
+      ]
+    },
+    {
+      "id": "testing",
+      "kind": "tooling",
+      "version": "0.1.102",
+      "title": "Testing",
+      "description": "Pytest-based test infrastructure with async, coverage, and contract testing tailored to the generated app.",
+      "categories": [
+        "solutions"
+      ],
+      "default": true,
+      "envVars": {},
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core"
+      ]
+    },
+    {
+      "id": "vscode",
+      "kind": "tooling",
+      "version": "0.1.102",
+      "title": "VS Code",
+      "description": "VS Code workspace settings and extensions that adapt to installed languages and tools for optimal editing.",
+      "categories": [
+        "solutions"
+      ],
+      "envVars": {},
+      "packages": [
+        "ts"
+      ],
+      "dependencies": [
+        "mistralai-capabilities/base/core"
+      ]
+    }
+  ]
+}
