@@ -12,8 +12,9 @@ fields, with the original error suppressed.
 """
 
 from typing import Annotated, Self
+from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, ValidationError
+from pydantic import Field, SecretStr, ValidationError, field_validator
 
 from env._base import BaseEnv
 from env._mistral_secrets import WorkspaceSecret
@@ -21,6 +22,21 @@ from env._mistral_secrets import WorkspaceSecret
 # Signing and HMAC keys carry a minimum length: a short key is a rejected setting, not a weak one
 # silently accepted.
 _SIGNING_KEY_MIN_LENGTH = 32
+
+_ABSOLUTE_URI_SCHEMES = frozenset({"http", "https"})
+
+
+def require_absolute_uri(value: str) -> str:
+    """Return `value` when it is an absolute http(s) URI with a host, else raise ValueError.
+
+    The OIDC redirect URI and the UAEPASS endpoints must be absolute and registered: a relative
+    default would let a deployment drift from the registered callback without anyone noticing, and
+    the callback validation compares the redirect URI exactly.
+    """
+    parts = urlsplit(value)
+    if parts.scheme not in _ABSOLUTE_URI_SCHEMES or not parts.netloc:
+        raise ValueError("must be an absolute http(s) URI with a host")
+    return value
 
 
 class SettingsError(ValueError):
@@ -39,6 +55,20 @@ class Settings(BaseEnv):
     survey_signing_key: Annotated[
         SecretStr | None, WorkspaceSecret(), Field(min_length=_SIGNING_KEY_MIN_LENGTH)
     ] = None
+    # The UAEPASS OIDC client and its endpoints. The redirect URI must be the absolute registered
+    # callback URL: relative values are rejected here, and an unset value blocks the auth flow
+    # rather than falling back to a relative default.
+    oidc_redirect_uri: str | None = None
+    uaepass_client_id: str | None = None
+    uaepass_authorization_endpoint: str | None = None
+    uaepass_token_endpoint: str | None = None
+
+    @field_validator(
+        "oidc_redirect_uri", "uaepass_authorization_endpoint", "uaepass_token_endpoint"
+    )
+    @classmethod
+    def _absolute_uris(cls, value: str | None) -> str | None:
+        return None if value is None else require_absolute_uri(value)
 
     @classmethod
     def from_env(cls) -> Self:

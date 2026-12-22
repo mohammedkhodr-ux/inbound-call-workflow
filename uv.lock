@@ -100,6 +100,7 @@ version = "0.1.0"
 source = { editable = "apps/api" }
 dependencies = [
     { name = "db" },
+    { name = "dda-call-center" },
     { name = "env" },
     { name = "fastapi", extra = ["standard-no-fastapi-cloud-cli"] },
     { name = "mistralai" },
@@ -118,6 +119,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "db", editable = "packages/py/db" },
+    { name = "dda-call-center", editable = "packages/py/dda-call-center" },
     { name = "env", editable = "packages/py/env" },
     { name = "fastapi", extras = ["standard-no-fastapi-cloud-cli"], specifier = ">=0.143.0" },
     { name = "mistralai", specifier = ">=3.6.0" },

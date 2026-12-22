@@ -89,6 +89,37 @@ class CallIdentity(SQLModel, table=True):
     )
 
 
+class OIDCState(SQLModel, table=True):
+    """One UAEPASS authorization attempt, shared across workers (spec section 4).
+
+    Only the state's SHA-256 hash is persisted, never the raw state. Consumption is a conditional
+    UPDATE guarded by `consumed_at IS NULL`, so replay protection holds across processes: two
+    workers racing the same valid callback allow exactly one success.
+    """
+
+    __tablename__ = "oidc_states"
+
+    id: uuid.UUID = Field(
+        default_factory=uuid.uuid4, sa_column=Column(Uuid, primary_key=True)
+    )
+    call_id: uuid.UUID = Field(
+        sa_column=Column(
+            Uuid, ForeignKey("calls.id", ondelete="CASCADE"), nullable=False
+        )
+    )
+    state_hash: str = Field(sa_column=Column(String(64), nullable=False, unique=True))
+    nonce: str = Field(sa_column=Column(String(255), nullable=False))
+    code_verifier: str = Field(sa_column=Column(String(128), nullable=False))
+    redirect_uri: str = Field(sa_column=Column(String(2048), nullable=False))
+    expires_at: datetime = Field(
+        sa_column=Column(DateTime(timezone=True), nullable=False)
+    )
+    consumed_at: datetime | None = Field(
+        default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
+    )
+    created_at: datetime = Field(default_factory=_utcnow, sa_column=_timestamp())
+
+
 class CallContextToken(SQLModel, table=True):
     __tablename__ = "call_context_tokens"
 
