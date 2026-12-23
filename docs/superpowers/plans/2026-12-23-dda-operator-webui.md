@@ -65,12 +65,12 @@
 - Produces: `OperatorSessionRecord` and `OperatorAuditEvent` DTOs.
 - Produces: `OperatorRepository.create_session(record)`, `get_session_by_token_hash(token_hash)`, `revoke_session(session_id, revoked_at)`, `append_audit(event)`, `list_audit_events(call_id)`.
 
-- [ ] Write repository tests for unique token hashes, expiry fields, revocation, audit append/read, and absence of audit update/delete methods; run them and expect FAIL because the modules do not exist.
-- [ ] Implement the two SQLModel tables and migration exactly as the spec defines, including unique `session_token_hash` and nullable-unique action `idempotency_key`.
-- [ ] Implement `OperatorRepository` with async sessions and value-free errors; do not add audit mutation methods.
-- [ ] Run `bash tools/uv.sh run --no-sync --all-packages pytest -o asyncio_mode=auto packages/py/dda-call-center/tests/test_operator_repository.py -q` with loopback Postgres; expect PASS.
-- [ ] Run migration upgrade, `alembic check`, downgrade to `bc50f7b31473`, re-upgrade, and the migration test modules; expect PASS and no drift.
-- [ ] Commit `feat: add operator session and audit persistence`.
+- [x] Write repository tests for unique token hashes, expiry fields, revocation, audit append/read, and absence of audit update/delete methods; run them and expect FAIL because the modules do not exist.
+- [x] Implement the two SQLModel tables and migration exactly as the spec defines, including unique `session_token_hash` and nullable-unique action `idempotency_key`.
+- [x] Implement `OperatorRepository` with async sessions and value-free errors; do not add audit mutation methods.
+- [x] Run `bash tools/uv.sh run --no-sync --all-packages pytest -o asyncio_mode=auto packages/py/dda-call-center/tests/test_operator_repository.py -q` with loopback Postgres; expect PASS.
+- [x] Run migration upgrade, `alembic check`, downgrade to `bc50f7b31473`, re-upgrade, and the migration test modules; expect PASS and no drift.
+- [x] Commit `feat: add operator session and audit persistence`.
 
 ## Task 3: Add operator sessions, CSRF, and sign-in routes
 
