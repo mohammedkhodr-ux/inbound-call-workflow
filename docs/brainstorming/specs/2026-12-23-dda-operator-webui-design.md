@@ -99,7 +99,7 @@ flowchart TB
 |---|---|
 | `apps/web` | `mistralai-capabilities/frontend/tanstack-start` 0.1.102 frontend using React, TypeScript, TanStack Query, and Tailwind, with bilingual rendering, queue and detail views, and accessible operator interactions. |
 | FastAPI operator routes | Same-origin `/api/operator/*` endpoints, session and role validation, CSRF checks, explicit response DTOs. |
-| Operator read models | Query existing call, wrap-up, ticket-action, notification, and survey records without exposing internal credentials. |
+| Operator read models | Query existing call, wrap-up, ticket-action, notification, and survey records, and read ticket projections through `ServiceNowGateway` with bounded queue concurrency, without exposing internal credentials. |
 | `operator_audit_events` | Append-only record of contact reveals and operator ticket actions. |
 | Operator ticket service | Validate reason and role, persist pending action and audit intent, invoke the gateway with a stable idempotency key, and persist the result. |
 | ServiceNow gateway | Existing injectable boundary; the synthetic demo uses the in-memory mock. |
@@ -172,7 +172,7 @@ Full name, email, and phone number appear only in the contact-reveal response. B
 
 ## 6. Data and audit model
 
-Existing Postgres tables remain the source for calls, identities, wrap-up results, ticket actions, notifications, and survey responses. The prototype adds two tables.
+Existing Postgres tables remain the source for calls, identities, wrap-up results, ticket actions, notifications, and survey responses. Ticket ID, subject, state, sentiment, and work notes are read through the existing `ServiceNowGateway`, using the mock in the demo; they are not duplicated into a snapshot table. Queue pages are bounded and ticket lookups use bounded concurrency. The prototype adds two tables.
 
 ### Operator sessions
 
