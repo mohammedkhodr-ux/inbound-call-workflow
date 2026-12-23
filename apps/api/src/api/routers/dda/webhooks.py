@@ -50,6 +50,7 @@ from dda_call_center.services.wrapup import (
     MalformedMistralWebhook,
     handle_mistral_webhook,
 )
+from dda_call_center.templates.sms import render_authentication_body
 from env.dda_call_center import Settings
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.exc import SQLAlchemyError
@@ -138,17 +139,16 @@ async def genesys_webhook(
             status_code=400, detail="Malformed Genesys call event"
         ) from None
 
-    call = await CallService(session).start_call(event)
-
-    # Atomic deduplication BEFORE any authentication or SMS side effect: the insert wins exactly
-    # once per provider/event, so sequential and concurrent retries repeat nothing.
-    first_delivery = await CallRepository(session).record_webhook(
+    # The call get-or-create and dedup insertion commit together BEFORE any authentication or SMS
+    # side effect. The dedup insert wins exactly once per provider/event, so retries repeat nothing.
+    call, first_delivery = await CallService(session).start_call_with_webhook(
+        event,
         WebhookEventCreate(
             provider=_GENESYS_PROVIDER,
             event=_CALL_INBOUND_EVENT,
             event_id=event.conversation_id,
             payload_hash=hashlib.sha256(raw_body).hexdigest(),
-        )
+        ),
     )
     if not first_delivery:
         # Duplicate delivery: acknowledge without repeating side effects.
@@ -177,7 +177,7 @@ async def genesys_webhook(
         await _notification_gateway(request).send_sms(
             SmsMessage(
                 to=event.ani,
-                body=f"Your single-use DDA sign-in link: {link.url}",
+                body=render_authentication_body(event.language, link.url),
                 language=event.language,
             ),
             idempotency_key=f"uaepass-auth-link-{call.id}",

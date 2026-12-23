@@ -6,12 +6,13 @@ on the unique constraint; the loser reads back the winner's row. The first write
 """
 
 from typing import Any, cast
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from db import metadata
 from db.models.dda_call_center import Call
 from dda_call_center.adapters.genesys import GenesysCallEvent
-from dda_call_center.models import CallRecord
+from dda_call_center.models import CallRecord, WebhookEventCreate
+from dda_call_center.repositories import CallRepository
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.engine import CursorResult
@@ -23,6 +24,23 @@ class CallService:
         self._session = session
 
     async def start_call(self, event: GenesysCallEvent) -> CallRecord:
+        inserted_id = await self._insert_call(event)
+        await self._session.commit()
+        return await self._read_call(event, inserted_id)
+
+    async def start_call_with_webhook(
+        self, event: GenesysCallEvent, webhook: WebhookEventCreate
+    ) -> tuple[CallRecord, bool]:
+        """Commit the race-safe call get-or-create and provider/event dedup together."""
+
+        inserted_id = await self._insert_call(event)
+        call = await self._read_call(event, inserted_id)
+        repository = CallRepository(self._session)
+        first_delivery = await repository.record_webhook_in_transaction(webhook)
+        await self._session.commit()
+        return call, first_delivery
+
+    async def _insert_call(self, event: GenesysCallEvent) -> UUID | None:
         # Column expressions come from the metadata table, not the model class: without the
         # SQLAlchemy mypy plugin a model attribute compares as its Python type, not a column.
         columns = metadata.tables["calls"].c
@@ -43,12 +61,17 @@ class CallService:
             ),
         )
         inserted = result.first()
-        await self._session.commit()
-        if inserted is not None:
-            created = await self._session.get(Call, inserted[0])
+        return cast(UUID, inserted[0]) if inserted is not None else None
+
+    async def _read_call(
+        self, event: GenesysCallEvent, inserted_id: UUID | None
+    ) -> CallRecord:
+        if inserted_id is not None:
+            created = await self._session.get(Call, inserted_id)
             if created is not None:
                 return CallRecord.model_validate(created, from_attributes=True)
         # A concurrent or earlier delivery already created this call: return that row.
+        columns = metadata.tables["calls"].c
         existing_result = await self._session.execute(
             select(Call).where(columns.genesys_conversation_id == event.conversation_id)
         )

@@ -395,7 +395,11 @@ class CallRepository:
         )
         await self._session.commit()
 
-    async def record_webhook(self, event: WebhookEventCreate) -> bool:
+    async def record_webhook_in_transaction(
+        self, event: WebhookEventCreate
+    ) -> bool:
+        """Insert a dedup record without committing the caller's surrounding transaction."""
+
         statement = (
             insert(WebhookEvent)
             .values(id=uuid4(), **event.model_dump())
@@ -405,5 +409,9 @@ class CallRepository:
             CursorResult[Any],
             await self._session.execute(statement),
         )
-        await self._session.commit()
         return result.rowcount == 1
+
+    async def record_webhook(self, event: WebhookEventCreate) -> bool:
+        recorded = await self.record_webhook_in_transaction(event)
+        await self._session.commit()
+        return recorded

@@ -8,6 +8,7 @@ never authenticates the caller.
 
 import asyncio
 import json
+from typing import Any
 from uuid import UUID
 
 import pytest
@@ -95,10 +96,37 @@ async def test_valid_signature_creates_the_call_and_texts_the_single_use_link(
     message, idempotency_key = notifications.sms_calls[0]
     assert message.to == "+971500000000"
     assert message.language == "en"
+    assert message.body.startswith("Your single-use DDA sign-in link: https://")
     assert "https://uaepass.synthetic.invalid/authorize?" in message.body
     assert "state=" in message.body
     assert "code_challenge=" in message.body
     assert idempotency_key == f"uaepass-auth-link-{call_id}"
+
+
+@pytest.mark.asyncio
+async def test_arabic_intake_texts_an_arabic_authentication_link(
+    database_url: str, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    notifications = MockNotificationGateway()
+    app = _app(sessions, notifications)
+    body = genesys_body(language="ar")
+
+    async with make_client(app) as client:
+        response = await client.post(
+            GENESYS_WEBHOOK,
+            content=body,
+            headers={"x-genesys-signature": genesys_signature(body)},
+        )
+
+    assert response.status_code == 200
+    assert len(notifications.sms_calls) == 1
+    message, idempotency_key = notifications.sms_calls[0]
+    assert message.language == "ar"
+    assert "رابط تسجيل الدخول لمرة واحدة" in message.body
+    assert "هيئة دبي الرقمية" in message.body
+    assert "https://uaepass.synthetic.invalid/authorize?" in message.body
+    assert "Your single-use DDA sign-in link" not in message.body
+    assert idempotency_key == f"uaepass-auth-link-{response.json()['id']}"
 
 
 @pytest.mark.asyncio
@@ -206,6 +234,66 @@ async def test_concurrent_retries_create_no_additional_state_or_sms(
     assert first.status_code == 200
     assert second.status_code == 200
     assert first.json()["id"] == second.json()["id"]
+    calls, states, dedups, _ = await _counts(sessions)
+    assert (calls, states, dedups) == (1, 1, 1)
+    assert len(notifications.sms_calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_crash_before_joint_commit_rolls_back_call_and_dedup_then_retries(
+    database_url: str,
+    sessions: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A crash after both intake inserts must not leave a call without its dedup claim."""
+
+    notifications = MockNotificationGateway()
+    app = _app(sessions, notifications)
+    body = genesys_body()
+    headers = {"x-genesys-signature": genesys_signature(body)}
+    original_execute = AsyncSession.execute
+    original_commit = AsyncSession.commit
+    crash_pending = True
+
+    async def mark_intake_inserts(
+        session: AsyncSession, statement: Any, *args: Any, **kwargs: Any
+    ) -> Any:
+        result = await original_execute(session, statement, *args, **kwargs)
+        sql = str(statement)
+        if sql.startswith("INSERT INTO calls"):
+            setattr(session, "_test_call_inserted", True)
+        elif sql.startswith("INSERT INTO webhook_events"):
+            setattr(session, "_test_dedup_inserted", True)
+        return result
+
+    async def crash_before_joint_commit(session: AsyncSession) -> None:
+        nonlocal crash_pending
+        if (
+            crash_pending
+            and getattr(session, "_test_call_inserted", False)
+            and getattr(session, "_test_dedup_inserted", False)
+        ):
+            crash_pending = False
+            raise RuntimeError("simulated crash before joint intake commit")
+        await original_commit(session)
+        setattr(session, "_test_call_inserted", False)
+        setattr(session, "_test_dedup_inserted", False)
+
+    monkeypatch.setattr(AsyncSession, "execute", mark_intake_inserts)
+    monkeypatch.setattr(AsyncSession, "commit", crash_before_joint_commit)
+
+    with pytest.raises(RuntimeError, match="simulated crash before joint intake commit"):
+        async with make_client(app) as client:
+            await client.post(GENESYS_WEBHOOK, content=body, headers=headers)
+
+    calls, states, dedups, _ = await _counts(sessions)
+    assert (calls, states, dedups) == (0, 0, 0)
+    assert notifications.sms_calls == []
+
+    async with make_client(app) as client:
+        retry = await client.post(GENESYS_WEBHOOK, content=body, headers=headers)
+
+    assert retry.status_code == 200
     calls, states, dedups, _ = await _counts(sessions)
     assert (calls, states, dedups) == (1, 1, 1)
     assert len(notifications.sms_calls) == 1

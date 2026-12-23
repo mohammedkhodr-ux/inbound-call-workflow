@@ -1,9 +1,8 @@
-"""Localized email and SMS templates for post-call notifications (plan task 10).
+"""Localized email and SMS templates for authentication and post-call notifications.
 
-Every template renders the grounded call summary and the signed, expiring survey link in real
-Arabic and English. Templates never receive credentials, and the only URL they embed is the
-survey link the caller passes in — a signed, expiring token that carries no PII. An unexpected
-language value falls back to English so a notification never fails wrap-up over copy.
+Templates render only the message content and the authentication or signed, expiring survey URL
+appropriate to each flow, in Arabic and English. Templates never receive credentials, and an
+unexpected language value falls back to English so a notification never fails over copy.
 """
 
 _ARABIC = "ar"

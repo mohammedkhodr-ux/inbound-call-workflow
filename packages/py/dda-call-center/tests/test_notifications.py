@@ -240,6 +240,22 @@ def test_unknown_language_falls_back_to_english() -> None:
     assert SURVEY_URL in sms_templates.render_body("fr", EN_SUMMARY, SURVEY_URL)
 
 
+def test_authentication_sms_template_is_bilingual_and_falls_back_to_english() -> None:
+    authentication_url = "https://uaepass.synthetic.invalid/authorize?state=synthetic"
+
+    english = sms_templates.render_authentication_body("en", authentication_url)
+    arabic = sms_templates.render_authentication_body("ar", authentication_url)
+
+    assert english == f"Your single-use DDA sign-in link: {authentication_url}"
+    assert "رابط تسجيل الدخول لمرة واحدة" in arabic
+    assert "هيئة دبي الرقمية" in arabic
+    assert authentication_url in arabic
+    assert re.search(r"[\u0600-\u06FF]", arabic)
+    assert (
+        sms_templates.render_authentication_body("fr", authentication_url) == english
+    )
+
+
 # --- Environment-configured adapter -------------------------------------------
 
 
