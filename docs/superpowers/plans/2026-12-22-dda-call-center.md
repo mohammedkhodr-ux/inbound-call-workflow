@@ -167,7 +167,7 @@
 
 **Interfaces:**
 - Consumes: gateway DTOs and call-session authorization from Tasks 4 and 6, plus the shared `CallSummary` and `ConsentEvidence` DTOs from Task 2.
-- Produces: `TicketService.list_context(identity: VerifiedIdentity) -> TicketContext`, `create(request: TicketCreate, session: CallSession) -> Ticket`, `update(ticket_id: str, request: TicketUpdate, session: CallSession) -> Ticket`, `escalate(ticket_id: str, reason: str, session: CallSession) -> Ticket`, and `close_with_consent(ticket_id: str, evidence: ConsentEvidence, summary: CallSummary) -> Ticket`.
+- Produces: `TicketService.list_context(identity: VerifiedIdentity) -> TicketContext`, `create(request: TicketCreate, session: CallSession) -> Ticket`, `update(ticket_id: str, request: TicketUpdate, session: CallSession) -> Ticket`, `escalate(ticket_id: str, reason: str, session: CallSession) -> Ticket`, and `close_with_consent(ticket_id: str, evidence: ConsentEvidence | None, summary: CallSummary, *, identity: VerifiedIdentity) -> Ticket`. The required identity enforces ownership; missing evidence fails closed.
 
 - [ ] Write tests for field mapping, sentiment-field preference, fallback classification, prompt-injection text remaining data, ambiguous/declined consent raising `ConsentRequired`, and closure checking ticket identity and expected state.
 - [ ] Run `pytest packages/py/dda-call-center/tests/test_servicenow.py packages/py/dda-call-center/tests/test_tickets.py -q`; expect FAIL.
@@ -234,6 +234,7 @@
 - Create: `apps/api/tests/test_call_flow.py`, `evals/models.py`, `evals/call_center_cases.jsonl`, `evals/rubrics.md`
 - Create: `docs/deployment.md`, `genesys/architect-flow.md`
 - Modify: `README.md`, `.env.example`, `Makefile`
+- Modify: `apps/api/src/api/routers/dda/auth.py`, `webhooks.py`, `health.py` only to add the missing OpenAPI descriptions.
 
 **Interfaces:**
 - Consumes: all earlier public interfaces.
@@ -241,7 +242,7 @@
 
 - [ ] Write exactly 20 synthetic cases with at least seven adversarial traps and complete Arabic/English happy paths.
 - [ ] Run `pytest apps/api/tests/test_call_flow.py -q`; expect FAIL before the harness is complete.
-- [ ] Implement the synthetic harness, evaluation rubrics, deployment runbook, Genesys contract, and verification targets without real network calls.
+- [ ] Implement the synthetic harness, evaluation rubrics, deployment runbook, Genesys contract, and verification targets without real network calls. Document ServiceNow `sys_id` URL semantics and JWKS rotation handling as integration-pilot prerequisites, and add the missing whole-app OpenAPI route descriptions.
 - [ ] Run `make verify`, covering full pytest, Ruff, mypy, OpenAPI validation, and Docker build smoke; expect PASS.
 - [ ] Commit only Task 11 files with `test: add call-center evaluation and pilot runbook`.
 
