@@ -54,6 +54,10 @@ ticket is fixed demo data, and ServiceNow is an in-memory mock — never point i
 providers, real credentials, or real citizen data, and never expose it on a public listener or
 tunnel.
 
+For an ARM64 DGX Spark installation with mandatory on-device Docker builds, follow
+[the loopback-only DGX Spark runbook](docs/dgx-operator-demo.md). That guide has not been executed
+on DGX hardware and does not approve LAN access or tunnels.
+
 1. Start a loopback-only Postgres and export its URL (the same server the live-DB suites use;
    `DATABASE_URL` also drives the app itself):
 
