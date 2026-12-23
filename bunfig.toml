@@ -27,3 +27,9 @@ minimumReleaseAgeExcludes = []
 
 # @mistral/* are installed from http://127.0.0.1:0/ (nowhere: no Mistral registry serves them to this app, and public npm must not).
 "@mistral" = { url = "http://127.0.0.1:0/" }
+
+# @mistral-managed/* are installed from .mistral/managed/ only, never from a registry.
+"@mistral-managed" = { url = "http://127.0.0.1:0/" }
+
+# @org-3fbdc95a16ce4532b77fe8836f047a29/* are installed from .mistral/managed/ only, never from a registry.
+"@org-3fbdc95a16ce4532b77fe8836f047a29" = { url = "http://127.0.0.1:0/" }

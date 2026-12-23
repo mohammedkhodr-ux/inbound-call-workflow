@@ -24,6 +24,8 @@
 - Sentiment affects tone only.
 - Production telephony remains disabled until Mistral confirms Genesys call correlation.
 - Production cutover requires separate explicit approval.
+- Keep the approved Testing capability and its 81% coverage floor; run the full unfiltered suite with disposable live Postgres and never lower the floor or exclude failing tests.
+- Docker image build remains required unless you explicitly approve an alternative verification scope.
 
 ## Review Focus
 

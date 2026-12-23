@@ -8,7 +8,7 @@ import pytest
 from api.routers.api.internal.health import PROBE_PATHS
 from fastapi.testclient import TestClient
 
-from conftest import build_app
+from apps.api.tests.conftest import build_app
 
 
 def test_requests_are_recorded_through_the_process_meter_provider(metric_reader) -> None:

@@ -39,6 +39,7 @@
     "@mistralai-capabilities/deployment-apps": "0.1.102",
     "@mistralai-capabilities/deployment-apps-fastapi": "0.1.102",
     "@mistralai-capabilities/feature-fastapi-postgres": "0.1.102",
-    "@mistralai-capabilities/feature-fastapi-workflows": "0.1.102"
+    "@mistralai-capabilities/feature-fastapi-workflows": "0.1.102",
+    "@mistral-managed/tooling-testing": "file:.mistral/managed/org-3fbdc95a16ce4532b77fe8836f047a29/tooling/testing"
   }
 }

@@ -1,0 +1,22 @@
+{
+  "files": {
+    "capability.json": "9393c5e2437eec60081de41f017f8b2d3f3514ff14c6217cd9bbf5a292605f2e",
+    ".templateignore": "c2503464524d0b0c7874ee7b84a55fe8ff27e274c0f6c1e9d9096d1a136d6bf4",
+    "CHANGELOG.md": "817e7021d0273a97b90713282919a57182efaac8bfb5e3f13419744fb255b5a2",
+    "package.json": "f83992be063818202e23a847aad663c7e18cde2795f5bcbc1cb71e8c48c02003",
+    "template/.coveragerc": "7be7767376ae9f01fbb44e065c77a51e268896327e19672ccc9a326f0dd11c1a",
+    "template/conftest.py": "3d91d497a4299f6a3e400529476f67915b7dbe7e9a445de5d11bd2dd4602751d",
+    "template/packages/py/testing/pyproject.toml": "6080519ffb8971580ce437e3a9e413d0428e3f9d4d8fe9cccc1cc248c0beeef1",
+    "template/pytest.ini": "055e3653c8927772b8a54360f85d363c8325ace1bb91c1093752b9e3e8c91168",
+    "template/tasks/testing/project.json": "4dbf5e06d39ac3f861521ff8513ad9664b5ff2038ae31d7120b7d835846da672",
+    "template/tests/test_composed_env_contract.py": "5355af2af87e8cec4851ea5a7f31a961580b634c91f1ae64713e28a1ade92a8c",
+    "template/tests/test_contract_db_prune.py": "57938908d2a9a325724501708e83bf692e592839e33591a78e0031e43a8d54ad",
+    "template/tests/test_coverage_gate.py": "c481cd3b8b9c337d21e32bf75e9fa19a712c30b2c777247e4c856e9455d0a776",
+    "template/tests/test_metric_reader.py": "322e98cd6b4da3cd87817db6f0250c7745b7e01bee124eb898001f1cade528f9",
+    "template/tests/test_mistral_secrets_source.py": "fe6e8da0051e7825b9f39c19523108595f50ddf14c7a606a7c721e5a5600ea58",
+    "template/tests/test_testing_tasks.py": "dcf1b03cde6d5f407501c791dc3b4625d1769092d9154f209e432123f888e9fd",
+    "template/tests/test_workspace_config.py": "85089e86ef0bb6477f4a2b75d04eeb9f561a133de1681de7eeb3f8635431ab71",
+    "template/tools/coverage-gate.sh": "62c456473b1dc3779c48d672d9d2f6f695517f2f1ec94da2c7c84f3c47ea09a0",
+    "template/tools/testing.sh": "ef4ff71854a92ff44f93e25f5091d0b63b41f9d1dcd388e8e202f69bb68957f7"
+  }
+}

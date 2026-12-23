@@ -10,7 +10,7 @@ from mistralai_capabilities.fastapi.openapi import HTTP_METHODS
 from starlette.routing import Route
 from utils.mistral import CallerCredentialProvider, CallerCredentials, install_caller_credentials
 
-from conftest import build_app
+from apps.api.tests.conftest import build_app
 
 
 def _caller_credentials() -> CallerCredentials:

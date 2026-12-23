@@ -5,6 +5,7 @@
     "": {
       "name": "app",
       "dependencies": {
+        "@mistral-managed/tooling-testing": "file:.mistral/managed/org-3fbdc95a16ce4532b77fe8836f047a29/tooling/testing",
         "@mistralai-capabilities/backend-cli": "0.1.102",
         "@mistralai-capabilities/backend-fastapi": "0.1.102",
         "@mistralai-capabilities/backend-workflows": "0.1.102",
@@ -43,6 +44,8 @@
     "@isaacs/nonrecursive-glob-match": ["@isaacs/nonrecursive-glob-match@1.1.0", "", {}, "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw=="],
 
     "@jest/diff-sequences": ["@jest/diff-sequences@30.3.0", "", {}, "sha512-cG51MVnLq1ecVUaQ3fr6YuuAOitHK1S4WUJHnsPFE/quQr33ADUx1FfrTCpMCRxvy0Yr9BThKpDjSlcTi91tMA=="],
+
+    "@mistral-managed/tooling-testing": ["@mistral-managed/tooling-testing@file:.mistral/managed/org-3fbdc95a16ce4532b77fe8836f047a29/tooling/testing", {}],
 
     "@mistralai-capabilities/backend-cli": ["@mistralai-capabilities/backend-cli@0.1.102", "", {}, "sha512-G6RVPb8iXlUpeiffTII69jcJ959bTnoZFNgNTWVuFvnwA1xoZl4NrFzFJ11iQ0MS48BOIBZDDzDt8qI57mmtYQ=="],
 
