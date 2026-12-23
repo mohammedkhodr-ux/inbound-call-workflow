@@ -218,14 +218,24 @@
 - Consumes: all earlier repository, read, session, and action interfaces.
 - Produces: `DemoSeedResult(call_ids: list[UUID], created: bool)` and `seed_operator_demo(session: AsyncSession, servicenow: ServiceNowGateway) -> DemoSeedResult`, idempotent across repeated runs, plus `python -m dda_call_center.operator.demo` using `DATABASE_URL`.
 
-- [ ] Write tests for repeated seed idempotency, English and Arabic calls, full synthetic contact reveal, delivery failure review, and `test_provider_failure_preserves_review_without_blind_retry`; expect FAIL before implementation.
-- [ ] Seed at least three synthetic post-call calls with identities, wrap-up results, outbox rows, notifications, ticket actions, survey data, and matching mock ServiceNow tickets. Use fixed synthetic UUIDs/keys so reruns update nothing and duplicate nothing.
-- [ ] Document loopback-only setup, `DATABASE_URL`, demo seeding, `mistral dev --filter web,api`, and sign-in with `synthetic-operator`. Set the gateway example to same-origin `VITE_API_URL=`; document the direct-API alternative separately.
-- [ ] Run an ASGI end-to-end test through sign-in, queue, detail, contact reveal, work note, escalation, repeated action key, and sign-out against disposable Postgres and mocked ServiceNow.
-- [ ] Run `apps/web/src/operator/accessibility.test.tsx` with keyboard labels, visible focus, Arabic direction, and text contrast of at least 4.5:1; expect PASS.
-- [ ] Run `bun run install-all`, `bunx nx run web:gen-routes`, `bunx nx run fastapi-tanstack-start:gen-types-check`, `bunx nx run web:test`, `bunx tsc -p apps/web/tsconfig.json --noEmit`, `bunx nx run web:check`, and `bun run check`.
-- [ ] With loopback `DDA_TEST_DATABASE_URL`, run `make verify` and `make eval`; run Alembic upgrade/check/downgrade/re-upgrade, Ruff, mypy, and semgrep after staging. Expect all existing and new checks to pass with coverage at least 81%.
-- [ ] Report web Docker build as NOT RUN under the approved prototype amendment. Inspect the complete diff and staged paths for secrets, then commit `feat: add synthetic operator demo and verification`.
+- [x] Write tests for repeated seed idempotency, English and Arabic calls, full synthetic contact reveal, delivery failure review, and `test_provider_failure_preserves_review_without_blind_retry`; expect FAIL before implementation.
+- [x] Seed at least three synthetic post-call calls with identities, wrap-up results, outbox rows, notifications, ticket actions, survey data, and matching mock ServiceNow tickets. Use fixed synthetic UUIDs/keys so reruns update nothing and duplicate nothing.
+- [x] Document loopback-only setup, `DATABASE_URL`, demo seeding, `mistral dev --filter web,api`, and sign-in with `synthetic-operator`. Set the gateway example to same-origin `VITE_API_URL=`; document the direct-API alternative separately.
+- [x] Run an ASGI end-to-end test through sign-in, queue, detail, contact reveal, work note, escalation, repeated action key, and sign-out against disposable Postgres and mocked ServiceNow.
+- [x] Run `apps/web/src/operator/accessibility.test.tsx` with keyboard labels, visible focus, Arabic direction, and text contrast of at least 4.5:1; expect PASS.
+- [x] Run `bun run install-all`, `bunx nx run web:gen-routes`, `bunx nx run fastapi-tanstack-start:gen-types-check`, `bunx nx run web:test`, `bunx tsc -p apps/web/tsconfig.json --noEmit`, `bunx nx run web:check`, and `bun run check`.
+- [x] With loopback `DDA_TEST_DATABASE_URL`, run `make verify` and `make eval`; run Alembic upgrade/check/downgrade/re-upgrade, Ruff, mypy, and semgrep after staging. Expect all existing and new checks to pass with coverage at least 81%.
+- [x] Report web Docker build as NOT RUN under the approved prototype amendment. Inspect the complete diff and staged paths for secrets, then commit `feat: add synthetic operator demo and verification`.
+
+**Task 10 execution notes:** the API-side test file is `apps/api/tests/test_operator_demo_routes.py`,
+not `test_operator_demo.py`: pytest's prepend import mode cannot collect two same-basename modules
+from `apps/api/tests` and `packages/py/dda-call-center/tests` (verified empirically; the same
+collision drove the Task 3 `test_operator_session_routes.py` rename). `bun run check` and
+`make verify` run with loopback `DDA_TEST_DATABASE_URL` exported: without it the live-Postgres
+suites skip and the 81% coverage gate fails at baseline too (58.62% before this task). Measured
+with the loopback URL: Python coverage 85.04% (5589/6572 lines and branches, floor 81%), web
+coverage 95.78% (floor 56%), 714 pytest tests passed, 90 web tests passed, 20/20 eval cases at
+average 1.000. Web Docker build: NOT RUN (approved prototype amendment; `dockerd` unavailable).
 
 ## Final Review and Delivery
 
