@@ -220,6 +220,67 @@ async def test_ticket_mutations_require_session_csrf_key_and_strict_inputs(
 
 
 @pytest.mark.asyncio
+async def test_maximum_length_idempotency_header_succeeds_for_both_routes(
+    database_url: str,
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    """The approved 1–255 raw `Idempotency-Key` range must work end to end at the API boundary.
+
+    A 255-character header computes a 274-character work-note key and a 275-character
+    escalation key; both must be accepted, persisted exactly, and idempotent on retry.
+    """
+    call_id = await _seed_call(sessions)
+    gateway = MockServiceNowGateway([_ticket()])
+    app = _app(sessions, gateway)
+    header = "x" * 255
+    note_path = f"{TICKETS_PATH}/{TICKET_ID}/work-notes"
+    note_payload = {
+        "call_id": str(call_id),
+        "note": "Synthetic note",
+        "reason": "Synthetic reason",
+    }
+    async with make_client(app) as client:
+        await sign_in_operator(client)
+        note = await client.post(
+            note_path, json=note_payload, headers=_action_headers(client, header)
+        )
+        repeated = await client.post(
+            note_path, json=note_payload, headers=_action_headers(client, header)
+        )
+        escalation = await client.post(
+            f"{TICKETS_PATH}/{TICKET_ID}/escalations",
+            json={"call_id": str(call_id), "reason": "Synthetic escalation reason"},
+            headers=_action_headers(client, header),
+        )
+
+    assert note.status_code == 200, note.text
+    assert repeated.status_code == 200, repeated.text
+    assert repeated.json() == note.json()
+    assert escalation.status_code == 200, escalation.text
+    note_key = f"operator:work-note:{header}"
+    escalation_key = f"operator:escalation:{header}"
+    assert note.json()["idempotency_key"] == note_key
+    assert escalation.json()["idempotency_key"] == escalation_key
+    assert note.json()["status"] == "completed"
+    assert escalation.json()["status"] == "completed"
+    assert len(gateway.update_calls) == 1
+    assert len(gateway.escalate_calls) == 1
+
+    async with sessions() as session:
+        repository = OperatorActionRepository(session)
+        note_action = await repository.get_action(note_key)
+        escalation_action = await repository.get_action(escalation_key)
+    assert note_action is not None
+    assert note_action.intent.idempotency_key == note_key
+    assert note_action.audit.idempotency_key == note_key
+    assert note_action.intent.status == "completed"
+    assert escalation_action is not None
+    assert escalation_action.intent.idempotency_key == escalation_key
+    assert escalation_action.audit.idempotency_key == escalation_key
+    assert escalation_action.intent.status == "completed"
+
+
+@pytest.mark.asyncio
 async def test_no_operator_close_ticket_route(
     database_url: str,
     sessions: async_sessionmaker[AsyncSession],

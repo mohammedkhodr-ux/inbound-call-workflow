@@ -28,7 +28,7 @@ from dda_call_center.operator.session import OperatorPrincipal
 from pg_support import create_call
 from pg_support import database_url as database_url
 from pg_support import sessions as sessions
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -452,6 +452,69 @@ async def test_completed_key_returns_original_result_without_provider_calls(
     stored = await _stored_action(sessions, _key("work_note", "completed-key"))
     assert stored is not None
     assert stored.audit.reason == ORIGINAL_REASON
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("action", ["work_note", "escalation"])
+async def test_maximum_length_header_key_persists_for_both_actions(
+    database_url: str,
+    sessions: async_sessionmaker[AsyncSession],
+    action: str,
+) -> None:
+    """The approved 255-character raw header must persist end to end.
+
+    The computed key is `operator:work-note:<header>` (274 characters) or
+    `operator:escalation:<header>` (275 characters), so both persistence columns must hold
+    the full computed key exactly; a retry with the same header returns the original result
+    without a second provider write.
+    """
+    call = await create_call(sessions)
+    gateway = MockServiceNowGateway([_ticket()])
+    header = "x" * 255
+    key = _key(action, header)
+    assert len(key) == (274 if action == "work_note" else 275)
+
+    async with sessions() as session:
+        result = await _invoke(
+            OperatorTicketService(session, gateway),
+            action,
+            call_id=call.id,
+            header=header,
+        )
+
+    assert result.status == "completed"
+    assert result.idempotency_key == key
+    stored = await _stored_action(sessions, key)
+    assert stored is not None
+    assert stored.intent.idempotency_key == key
+    assert stored.audit.idempotency_key == key
+    assert stored.intent.status == "completed"
+    assert stored.audit.status == "completed"
+
+    async with sessions() as session:
+        widths = await session.execute(
+            text(
+                "SELECT table_name, character_maximum_length FROM information_schema.columns "
+                "WHERE table_name IN ('ticket_actions', 'operator_audit_events') "
+                "AND column_name = 'idempotency_key' ORDER BY table_name"
+            )
+        )
+        assert dict(widths.all()) == {
+            "operator_audit_events": 275,
+            "ticket_actions": 275,
+        }
+
+    writes = gateway.update_calls if action == "work_note" else gateway.escalate_calls
+    assert len(writes) == 1
+    async with sessions() as session:
+        repeated = await _invoke(
+            OperatorTicketService(session, gateway),
+            action,
+            call_id=call.id,
+            header=header,
+        )
+    assert repeated == result
+    assert len(writes) == 1
 
 
 def test_operator_ticket_service_has_no_close_method() -> None:

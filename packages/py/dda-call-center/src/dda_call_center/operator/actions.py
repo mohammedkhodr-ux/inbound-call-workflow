@@ -149,9 +149,10 @@ class OperatorTicketService:
             raise OperatorActionAuthorizationError("operator role is not authorized")
         cleaned_ticket_id = _clean(ticket_id, "ticket ID", 255)
         key = f"operator:{_ACTION_PREFIX[action]}:{header}"
-        # Both existing persistence columns are VARCHAR(255); fail before a provider read or
-        # write rather than leaking a database error for an overlong computed key.
-        if len(key) > 255:
+        # The raw header is at most 255 characters and the computed prefix adds at most 20
+        # (operator:escalation:), so the persistence columns are VARCHAR(275). Fail before a
+        # provider read or write rather than leaking a database error for an overlong key.
+        if len(key) > 275:
             raise OperatorActionValidationError("operator idempotency key is invalid")
 
         existing = await self._repository.get_action(key)

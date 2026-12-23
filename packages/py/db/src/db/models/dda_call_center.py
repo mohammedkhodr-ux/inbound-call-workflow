@@ -207,7 +207,7 @@ class TicketAction(SQLModel, table=True):
         default=None, sa_column=Column(JSONB, nullable=True)
     )
     idempotency_key: str = Field(
-        sa_column=Column(String(255), nullable=False, unique=True)
+        sa_column=Column(String(275), nullable=False, unique=True)
     )
     status: str = Field(
         default="pending",

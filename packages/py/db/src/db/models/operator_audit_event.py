@@ -29,7 +29,7 @@ class OperatorAuditEvent(SQLModel, table=True):
     )
     reason: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
     idempotency_key: str | None = Field(
-        default=None, sa_column=Column(String(255), nullable=True, unique=True)
+        default=None, sa_column=Column(String(275), nullable=True, unique=True)
     )
     status: str = Field(sa_column=Column(String(32), nullable=False))
     provider_reference: str | None = Field(

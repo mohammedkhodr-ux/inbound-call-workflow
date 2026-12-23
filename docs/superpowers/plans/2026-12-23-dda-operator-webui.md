@@ -121,6 +121,8 @@
 **Files:**
 - Create: `packages/py/dda-call-center/src/dda_call_center/operator/actions.py`.
 - Modify: `operator/models.py`, `operator/repository.py`.
+- Modify (review follow-up): `packages/py/db/src/db/models/dda_call_center.py` (`ticket_actions.idempotency_key` widened to VARCHAR(275)) and `packages/py/db/src/db/models/operator_audit_event.py` (`operator_audit_events.idempotency_key` widened to VARCHAR(275)).
+- Create (review follow-up): `packages/py/db/src/db/migrations/versions/e8b3f1a9c2d4_widen_operator_idempotency_keys.py` with `down_revision = "c7a1f4a2b9d3"`.
 - Create: `apps/api/src/api/routers/api/operator/secured/tickets.py`.
 - Test: `packages/py/dda-call-center/tests/test_operator_actions.py`, `apps/api/tests/test_operator_tickets.py`.
 
@@ -136,6 +138,7 @@
 - [x] Implement CSRF-protected `POST /api/operator/tickets/{ticket_id}/work-notes` and `/escalations` with `WorkNoteInput(call_id, note, reason)` and `EscalationInput(call_id, reason)`, all with `extra="forbid"` and required `Idempotency-Key`.
 - [x] Regenerate OpenAPI and the typed client. Run both test files, migration checks, Ruff, mypy, and semgrep after staging; expect PASS and no close operation.
 - [x] Commit `feat: add audited operator ticket actions`.
+- [x] Review follow-up: the computed `operator:work-note:<header>` / `operator:escalation:<header>` keys reach 274/275 characters, so raw headers near the approved 1–255 maximum failed against the VARCHAR(255) persistence columns. Widened both `ticket_actions.idempotency_key` and `operator_audit_events.idempotency_key` to VARCHAR(275) in the SQLModel definitions and in migration `e8b3f1a9c2d4` (down_revision `c7a1f4a2b9d3`), retained the defensive computed-key guard at 275, and added maximum-length-header regression tests to both Task 5 test modules. The approved raw header range 1–255 is unchanged; persistence was widened, not the contract narrowed.
 
 ## Task 6: Add the bilingual frontend shell and session flow
 
