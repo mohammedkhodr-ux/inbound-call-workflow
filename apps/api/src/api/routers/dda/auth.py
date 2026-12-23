@@ -1,11 +1,12 @@
-"""`GET /auth/uaepass/callback`: the UAEPASS OIDC redirect target (plan task 5).
+"""`GET /auth/uaepass/callback`: the UAEPASS OIDC redirect target (plan task 5, hardened).
 
-The mocked boundary delivers the full callback context as query parameters — the authorization code
-and state from the redirect, the ID-token nonce, the PKCE verifier and the redirect URI — and the
-shared OIDC state store validates every value against the persisted row before atomically consuming
-it. Authentication completes only after the code exchange with the stored verifier, and the
-verified identity is persisted against the backend call. Failures answer value-free: an invalid,
-expired or replayed callback gets 401, a provider failure 502, and no caller context leaks.
+The browser callback accepts ONLY `code` and `state`; any other query parameter — including a
+browser-supplied PKCE verifier, nonce, or redirect URI — is rejected with 400. The shared store
+atomically claims the stored row, the code is exchanged server-side with the stored verifier and
+registered redirect URI, the ID token is validated (signature, issuer, audience, expiry, stored
+nonce) through the gateway, and consumption plus identity storage finalize in one transaction.
+Provider or validation failure releases the claim so the callback stays retryable. Failures answer
+value-free and never reveal caller context.
 """
 
 from typing import Annotated
@@ -15,15 +16,19 @@ from dda_call_center.db import get_session
 from dda_call_center.models import VerifiedIdentity
 from dda_call_center.security import OIDCCallback, OIDCError
 from dda_call_center.services.authentication import (
+    AuthConfigurationError,
     AuthenticationService,
     AuthStorageError,
+    IdentityAlreadyVerifiedError,
 )
+from dda_call_center.services.oidc_state_store import OIDCStateStoreError
 from env.dda_call_center import Settings
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
+
+_CALLBACK_PARAMETERS = frozenset({"code", "state"})
 
 
 def _settings(request: Request) -> Settings:
@@ -33,29 +38,18 @@ def _settings(request: Request) -> Settings:
 @router.get(
     "/uaepass/callback",
     operation_id="dda_uaepass_callback",
-    summary="Validate the OIDC callback, exchange the code, and store the verified identity",
+    summary="Claim the stored state, exchange the code, validate the ID token, and finalize",
 )
 async def uaepass_callback(
     request: Request,
     session: Annotated[AsyncSession, Depends(get_session)],
     code: Annotated[str, Query(min_length=1)],
     state: Annotated[str, Query(min_length=1)],
-    nonce: Annotated[str, Query(min_length=1)],
-    code_verifier: Annotated[str, Query(min_length=43, max_length=128)],
-    redirect_uri: Annotated[str, Query(min_length=1)],
 ) -> VerifiedIdentity:
-    try:
-        callback = OIDCCallback.model_validate(
-            {
-                "code": code,
-                "state": state,
-                "nonce": nonce,
-                "code_verifier": code_verifier,
-                "redirect_uri": redirect_uri,
-            }
-        )
-    except ValidationError:
-        raise HTTPException(status_code=400, detail="Malformed OIDC callback") from None
+    extra = set(request.query_params) - _CALLBACK_PARAMETERS
+    if extra:
+        # Browser-supplied verifier, nonce, or redirect-uri inputs are invalid, not ignored.
+        raise HTTPException(status_code=400, detail="unsupported callback parameters")
 
     uaepass = getattr(request.app.state, "uaepass_gateway", None)
     if not isinstance(uaepass, UaePassGateway):
@@ -66,14 +60,22 @@ async def uaepass_callback(
         session, settings=_settings(request), uaepass=uaepass
     )
     try:
-        return await service.complete_uaepass(callback)
+        return await service.complete_uaepass(OIDCCallback(code=code, state=state))
     except OIDCError:
         raise HTTPException(
             status_code=401, detail="OIDC callback validation failed"
         ) from None
+    except IdentityAlreadyVerifiedError:
+        raise HTTPException(
+            status_code=409, detail="the call already has a verified identity"
+        ) from None
+    except AuthConfigurationError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from None
     except GatewayError:
         raise HTTPException(
             status_code=502, detail="Authentication provider request failed"
         ) from None
-    except AuthStorageError:
-        raise HTTPException(status_code=500, detail="Identity storage failed") from None
+    except (AuthStorageError, OIDCStateStoreError):
+        raise HTTPException(
+            status_code=500, detail="authentication storage failed"
+        ) from None

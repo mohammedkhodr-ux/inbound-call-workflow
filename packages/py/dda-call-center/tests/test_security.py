@@ -1,3 +1,11 @@
+"""Task 3/5 security primitives: raw-body HMAC, OIDC generation material, and the slim callback.
+
+The browser callback carries only `code` and `state` (extra fields are forbidden at the DTO level);
+the PKCE verifier, nonce, and registered redirect URI stay server-side. Task 3's in-process
+`validate_oidc_callback` consumption path is superseded by the shared store's atomic
+claim/finalize/release (tested in test_oidc_state_store.py) and no longer exists here.
+"""
+
 import base64
 import hashlib
 import hmac
@@ -8,29 +16,15 @@ import pytest
 from dda_call_center import security
 from dda_call_center.security import (
     OIDCCallback,
-    OIDCError,
-    OIDCState,
     create_oidc_state,
-    validate_oidc_callback,
     verify_hmac_sha256,
 )
+from pydantic import ValidationError
 
 
 def _signature(body: bytes, secret: str) -> str:
     digest = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
     return f"sha256={digest}"
-
-
-def _callback(stored: OIDCState, **overrides: str) -> OIDCCallback:
-    values = {
-        "code": "synthetic-authorization-code",
-        "state": stored.state,
-        "nonce": stored.nonce,
-        "code_verifier": stored.code_verifier,
-        "redirect_uri": stored.redirect_uri,
-    }
-    values.update(overrides)
-    return OIDCCallback.model_validate(values)
 
 
 def test_hmac_uses_the_raw_body_and_rejects_a_one_byte_change() -> None:
@@ -70,9 +64,13 @@ def test_oidc_state_has_secure_random_values_and_s256_pkce(
     stored = create_oidc_state(call_id)
     other = create_oidc_state(call_id)
 
-    expected_challenge = base64.urlsafe_b64encode(
-        hashlib.sha256(stored.code_verifier.encode("ascii")).digest()
-    ).rstrip(b"=").decode("ascii")
+    expected_challenge = (
+        base64.urlsafe_b64encode(
+            hashlib.sha256(stored.code_verifier.encode("ascii")).digest()
+        )
+        .rstrip(b"=")
+        .decode("ascii")
+    )
     assert stored.call_id == call_id
     assert stored.state != other.state
     assert stored.nonce != other.nonce
@@ -83,58 +81,34 @@ def test_oidc_state_has_secure_random_values_and_s256_pkce(
     assert stored.expires_at == now + timedelta(minutes=5)
 
 
-def test_oidc_callback_success_consumes_state_and_replay_fails() -> None:
-    stored = create_oidc_state(uuid4())
-    callback = _callback(stored)
+def test_the_callback_dto_contains_only_code_and_state() -> None:
+    """Browser-supplied verifier, nonce, or redirect-uri fields are forbidden, not ignored."""
 
-    assert validate_oidc_callback(callback, stored) is None
-    with pytest.raises(OIDCError) as error:
-        validate_oidc_callback(callback, stored)
-
-    message = str(error.value)
-    assert callback.state not in message
-    assert callback.nonce not in message
-    assert callback.code_verifier not in message
-
-
-def test_oidc_nonce_mismatch_fails_without_consuming_valid_state() -> None:
-    stored = create_oidc_state(uuid4())
-
-    with pytest.raises(OIDCError):
-        validate_oidc_callback(_callback(stored, nonce="synthetic-wrong-nonce"), stored)
-
-    assert validate_oidc_callback(_callback(stored), stored) is None
-
-
-def test_oidc_state_from_another_call_fails() -> None:
-    call_a_state = create_oidc_state(uuid4())
-    call_b_state = create_oidc_state(uuid4())
-
-    with pytest.raises(OIDCError):
-        validate_oidc_callback(_callback(call_a_state), call_b_state)
-
-
-def test_oidc_pkce_verifier_and_redirect_uri_mismatches_fail() -> None:
-    stored = create_oidc_state(uuid4())
-
-    with pytest.raises(OIDCError):
-        validate_oidc_callback(
-            _callback(
-                stored, code_verifier="synthetic-wrong-verifier".ljust(43, "x")
-            ),
-            stored,
+    with pytest.raises(ValidationError):
+        OIDCCallback.model_validate(
+            {
+                "code": "synthetic-code",
+                "state": "synthetic-state",
+                "nonce": "browser-supplied-nonce",
+                "code_verifier": "x" * 43,
+                "redirect_uri": "https://attacker.invalid/callback",
+            }
         )
-    with pytest.raises(OIDCError):
-        validate_oidc_callback(
-            _callback(stored, redirect_uri="https://attacker.invalid/callback"), stored
-        )
+    with pytest.raises(ValidationError):
+        OIDCCallback.model_validate({"code": "synthetic-code"})
+    with pytest.raises(ValidationError):
+        OIDCCallback.model_validate({"state": "synthetic-state"})
 
-    assert validate_oidc_callback(_callback(stored), stored) is None
+    callback = OIDCCallback.model_validate(
+        {"code": "synthetic-code", "state": "synthetic-state"}
+    )
+    assert callback.code == "synthetic-code"
+    assert callback.state == "synthetic-state"
+    assert set(type(callback).model_fields) == {"code", "state"}
 
 
-def test_oidc_state_expires_at_the_exact_expiry(monkeypatch: pytest.MonkeyPatch) -> None:
-    stored = create_oidc_state(uuid4())
-    monkeypatch.setattr(security, "_now", lambda: stored.expires_at)
+def test_the_superseded_in_process_callback_path_is_gone() -> None:
+    """No second callback path may survive next to the store's claim/finalize/release."""
 
-    with pytest.raises(OIDCError):
-        validate_oidc_callback(_callback(stored), stored)
+    assert not hasattr(security, "validate_oidc_callback")
+    assert not hasattr(security, "OIDC_REDIRECT_URI")

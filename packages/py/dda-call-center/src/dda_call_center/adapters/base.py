@@ -11,6 +11,8 @@ from typing import Protocol, runtime_checkable
 from dda_call_center.models import (
     DeliveryResult,
     EmailMessage,
+    OIDCIdentityExpectation,
+    OIDCTokenResult,
     SmsMessage,
     Ticket,
     TicketCreate,
@@ -34,10 +36,24 @@ class GatewayResponseError(GatewayError):
 
 @runtime_checkable
 class UaePassGateway(Protocol):
-    """UAEPASS OIDC token exchange."""
+    """UAEPASS OIDC token exchange and ID-token validation.
 
-    async def exchange_code(self, code: str, verifier: str) -> VerifiedIdentity:
-        """Exchange an authorization code and PKCE verifier for a verified identity."""
+    `exchange_code` returns the raw token payload; `validate_identity` validates the ID token's
+    signature, issuer, audience, expiry, and the stored nonce with an established JWT/JWKS library
+    before any profile field is trusted. Any userinfo used must carry a `sub` matching the
+    validated ID token.
+    """
+
+    async def exchange_code(
+        self, code: str, verifier: str, redirect_uri: str
+    ) -> OIDCTokenResult:
+        """Exchange an authorization code, stored PKCE verifier, and registered redirect URI."""
+        ...
+
+    async def validate_identity(
+        self, token: OIDCTokenResult, expected: OIDCIdentityExpectation
+    ) -> VerifiedIdentity:
+        """Validate the ID token and return the verified identity; failures are value-free."""
         ...
 
 
@@ -65,7 +81,9 @@ class ServiceNowGateway(Protocol):
         """Escalate a ticket for human handling, recording the reason."""
         ...
 
-    async def close_ticket(self, ticket_id: str, notes: str, expected_state: str) -> Ticket:
+    async def close_ticket(
+        self, ticket_id: str, notes: str, expected_state: str
+    ) -> Ticket:
         """Close a ticket only if its current state still matches `expected_state`."""
         ...
 
@@ -74,11 +92,15 @@ class ServiceNowGateway(Protocol):
 class NotificationGateway(Protocol):
     """Email and SMS delivery through the DDA notification providers."""
 
-    async def send_email(self, message: EmailMessage, idempotency_key: str) -> DeliveryResult:
+    async def send_email(
+        self, message: EmailMessage, idempotency_key: str
+    ) -> DeliveryResult:
         """Send an email; retries reuse the same idempotency key."""
         ...
 
-    async def send_sms(self, message: SmsMessage, idempotency_key: str) -> DeliveryResult:
+    async def send_sms(
+        self, message: SmsMessage, idempotency_key: str
+    ) -> DeliveryResult:
         """Send an SMS; retries reuse the same idempotency key."""
         ...
 

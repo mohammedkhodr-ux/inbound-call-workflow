@@ -1,9 +1,10 @@
 """Shared helpers for the DDA call-center route tests (plan task 5).
 
 The route tests run against a disposable Postgres (`DDA_TEST_DATABASE_URL`, loopback only in this
-workspace) migrated to the shipped heads. The gateway protocols are replaced by the Task 4 mocks and
-the session dependency is overridden with a test-local factory, so no global engine state leaks
-between tests and no real external system is ever reached.
+workspace) migrated to the shipped heads. The gateway protocols are replaced by the Task 4 mocks or
+by the real adapters with a fake transport, and the session dependency is overridden with a
+test-local factory, so no global engine state leaks between tests and no real external system is
+ever reached. All credentials and keys below are synthetic.
 """
 
 import asyncio
@@ -11,24 +12,28 @@ import hashlib
 import hmac
 import json
 import os
+import time
 import uuid
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Iterator, Mapping
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
 import db.models  # noqa: F401  (import populates SQLModel.metadata)
 import env.db
+import jwt
 import pytest
 import pytest_asyncio
 from alembic import command
 from alembic.config import Config
+from cryptography.hazmat.primitives.asymmetric import rsa
 from db import create_engine
 from dda_call_center.adapters.base import NotificationGateway, UaePassGateway
 from dda_call_center.db import get_session
 from env.dda_call_center import Settings
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from jwt.algorithms import RSAAlgorithm
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -41,6 +46,9 @@ SYNTHETIC_GENESYS_SECRET = "synthetic-genesys-client-secret-0123456789"
 SYNTHETIC_REDIRECT_URI = "https://dda.synthetic.invalid/auth/uaepass/callback"
 SYNTHETIC_AUTHORIZATION_ENDPOINT = "https://uaepass.synthetic.invalid/authorize"
 SYNTHETIC_TOKEN_ENDPOINT = "https://uaepass.synthetic.invalid/token"
+SYNTHETIC_ISSUER = "https://uaepass.synthetic.invalid"
+SYNTHETIC_JWKS_ENDPOINT = "https://uaepass.synthetic.invalid/jwks"
+SYNTHETIC_KEY_ID = "synthetic-key"
 
 
 async def _admin(url: str, statement: str) -> None:
@@ -111,6 +119,8 @@ def make_settings(**overrides: Any) -> Settings:
         "uaepass_client_id": "synthetic-uaepass-client-id",
         "uaepass_authorization_endpoint": SYNTHETIC_AUTHORIZATION_ENDPOINT,
         "uaepass_token_endpoint": SYNTHETIC_TOKEN_ENDPOINT,
+        "uaepass_issuer": SYNTHETIC_ISSUER,
+        "uaepass_jwks_endpoint": SYNTHETIC_JWKS_ENDPOINT,
     }
     values.update(overrides)
     return Settings(**values)
@@ -156,3 +166,76 @@ def genesys_body(**overrides: Any) -> bytes:
     }
     payload.update(overrides)
     return json.dumps(payload).encode()
+
+
+# --- Synthetic OIDC key material and transport -------------------------------
+#
+# One RSA key pair per test process, generated locally: the private key signs synthetic ID tokens
+# and only the public half is served through the fake JWKS endpoint. No real provider is contacted.
+
+_SYNTHETIC_PRIVATE_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+
+def synthetic_jwks() -> dict[str, Any]:
+    jwk = json.loads(RSAAlgorithm.to_jwk(_SYNTHETIC_PRIVATE_KEY.public_key()))
+    jwk.update(kid=SYNTHETIC_KEY_ID, alg="RS256", use="sig")
+    return {"keys": [jwk]}
+
+
+def sign_id_token(
+    *,
+    nonce: str,
+    issuer: str = SYNTHETIC_ISSUER,
+    audience: str = "synthetic-uaepass-client-id",
+    subject: str = "synthetic-uaepass-subject",
+    expires_in: int = 300,
+    key: Any = None,
+    key_id: str = SYNTHETIC_KEY_ID,
+    extra_claims: Mapping[str, Any] | None = None,
+) -> str:
+    """Sign a synthetic ID token with the local test key (or another key, for forgery tests)."""
+
+    now = int(time.time())
+    payload: dict[str, Any] = {
+        "iss": issuer,
+        "aud": audience,
+        "sub": subject,
+        "nonce": nonce,
+        "iat": now,
+        "exp": now + expires_in,
+        "name": "Synthetic Caller",
+        "email": "synthetic@example.invalid",
+        "phone_number": "+971500000000",
+    }
+    if extra_claims:
+        payload.update(extra_claims)
+    return jwt.encode(
+        payload,
+        key if key is not None else _SYNTHETIC_PRIVATE_KEY,
+        algorithm="RS256",
+        headers={"kid": key_id},
+    )
+
+
+class FakeOIDCTransport:
+    """Injectable transport serving synthetic token and JWKS payloads; performs no network I/O."""
+
+    def __init__(
+        self,
+        token_payload: Mapping[str, Any] | Exception,
+        jwks: Mapping[str, Any] | None = None,
+    ) -> None:
+        self.token_payload = token_payload
+        self.jwks = dict(jwks) if jwks is not None else synthetic_jwks()
+        self.post_calls: list[tuple[str, dict[str, str]]] = []
+        self.get_calls: list[str] = []
+
+    async def post_form(self, url: str, form: dict[str, str]) -> Mapping[str, Any]:
+        self.post_calls.append((url, dict(form)))
+        if isinstance(self.token_payload, Exception):
+            raise self.token_payload
+        return self.token_payload
+
+    async def get_json(self, url: str) -> Mapping[str, Any]:
+        self.get_calls.append(url)
+        return self.jwks

@@ -1,24 +1,40 @@
-"""Task 5: UAEPASS authentication — the single-use SMS link and `GET /auth/uaepass/callback`.
+"""Task 5 (hardened): UAEPASS authentication — standard server-side OIDC with retryable claims.
 
-The mocked boundary delivers the full callback context as query parameters (the authorization code
-and state from the redirect, the ID-token nonce, the PKCE verifier and the redirect URI); the shared
-OIDC state store validates every value against the persisted row before atomically consuming it.
-Tests read the stored row to play that boundary honestly: the verifier never travels in the SMS
-link, exactly like the production flow where the server assembles it from its own record.
+The browser callback carries only `code` and `state`; the PKCE verifier, nonce, and registered
+redirect URI stay server-side. ID tokens are validated with PyJWT against a synthetic JWKS served
+through a fake transport (local RSA key, no network). Provider or validation failure releases the
+atomic claim so the same callback can be retried; concurrent callbacks allow exactly one winner;
+a verified identity can never be replaced.
 """
 
 import asyncio
-import hashlib
 import re
+from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlsplit
+from uuid import UUID
 
 import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
 from db.models.dda_call_center import CallIdentity
 from db.models.dda_call_center import OIDCState as OIDCStateRow
 from dda_call_center.adapters.base import GatewayResponseError, GatewayTimeoutError
 from dda_call_center.adapters.mocks import MockNotificationGateway, MockUaePassGateway
 from dda_call_center.adapters.uaepass import UaePassAdapter
-from dda_call_center.models import VerifiedIdentity
+from dda_call_center.models import (
+    OIDCIdentityExpectation,
+    OIDCStateRecord,
+    OIDCTokenResult,
+    VerifiedIdentity,
+)
+from dda_call_center.services.authentication import (
+    AuthenticationService,
+    IdentityAlreadyVerifiedError,
+)
+from dda_call_center.services.oidc_state_store import (
+    OIDCStateExistsError,
+    OIDCStateStore,
+    digest_state,
+)
 from env.dda_call_center import Settings, SettingsError
 from httpx import AsyncClient
 from sqlalchemy import func, select
@@ -27,6 +43,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from support.dda import (
     SYNTHETIC_REDIRECT_URI,
     SYNTHETIC_TOKEN_ENDPOINT,
+    FakeOIDCTransport,
     build_dda_app,
     database_url as database_url,
     genesys_body,
@@ -35,6 +52,7 @@ from support.dda import (
     make_settings,
     session_factory_for,
     sessions as sessions,
+    sign_id_token,
 )
 
 GENESYS_WEBHOOK = "/webhooks/genesys"
@@ -50,19 +68,19 @@ def _identity() -> VerifiedIdentity:
     )
 
 
-def _link_url(notifications: MockNotificationGateway) -> str:
+def _link_query(notifications: MockNotificationGateway) -> dict[str, list[str]]:
     message, _ = notifications.sms_calls[-1]
     match = re.search(r"https://\S+", message.body)
     assert match is not None, "the SMS must carry the absolute authentication link"
-    return match.group(0)
+    return parse_qs(urlsplit(match.group(0)).query)
 
 
 async def _begin_flow(
     client: AsyncClient,
     sessions: async_sessionmaker[AsyncSession],
     notifications: MockNotificationGateway,
-) -> tuple[dict[str, str], str]:
-    """Run signed intake and return (callback params, call id) for the texted link."""
+) -> tuple[str, str, str]:
+    """Run signed intake; return (state, nonce, call_id) for the texted single-use link."""
 
     body = genesys_body()
     intake = await client.post(
@@ -71,45 +89,99 @@ async def _begin_flow(
         headers={"x-genesys-signature": genesys_signature(body)},
     )
     assert intake.status_code == 200
-    call_id = intake.json()["id"]
+    query = _link_query(notifications)
+    return query["state"][0], query["nonce"][0], intake.json()["id"]
 
-    query = parse_qs(urlsplit(_link_url(notifications)).query)
-    state = query["state"][0]
-    # White-box: the stored row holds the verifier and redirect URI the boundary assembles.
+
+async def _state_row(session: AsyncSession, state: str) -> OIDCStateRow | None:
+    return await session.scalar(
+        select(OIDCStateRow).where(OIDCStateRow.state_hash == digest_state(state))
+    )
+
+
+async def _identity_count(
+    sessions: async_sessionmaker[AsyncSession], call_id: str
+) -> int:
     async with sessions() as session:
-        row = await session.scalar(
-            select(OIDCStateRow).where(
-                OIDCStateRow.state_hash == hashlib.sha256(state.encode()).hexdigest()
-            )
+        count = await session.scalar(
+            select(func.count())
+            .select_from(CallIdentity)
+            .where(CallIdentity.call_id == call_id)
         )
-    assert row is not None
-    assert str(row.call_id) == call_id
-    params = {
-        "code": "synthetic-authorization-code",
-        "state": state,
-        "nonce": query["nonce"][0],
-        "code_verifier": row.code_verifier,
-        "redirect_uri": row.redirect_uri,
-    }
-    return params, call_id
+    return int(count or 0)
+
+
+def _real_adapter_app(
+    sessions: async_sessionmaker[AsyncSession],
+    transport: FakeOIDCTransport,
+    notifications: MockNotificationGateway,
+    **settings_overrides: object,
+):
+    settings = make_settings(**settings_overrides)
+    adapter = UaePassAdapter.from_settings(settings, transport=transport)
+    return build_dda_app(
+        settings, sessions, uaepass_gateway=adapter, notification_gateway=notifications
+    )
+
+
+# --- Blocker 1: the callback accepts only code and state ----------------------
 
 
 @pytest.mark.asyncio
-async def test_successful_callback_exchanges_the_code_and_persists_the_identity(
+async def test_callback_rejects_browser_supplied_verifier_nonce_and_redirect_uri(
     database_url: str, sessions: async_sessionmaker[AsyncSession]
 ) -> None:
-    uaepass = MockUaePassGateway(_identity())
+    transport = FakeOIDCTransport(token_payload={"id_token": "unused"})
     notifications = MockNotificationGateway()
-    app = build_dda_app(
-        make_settings(),
-        sessions,
-        uaepass_gateway=uaepass,
-        notification_gateway=notifications,
-    )
+    app = _real_adapter_app(sessions, transport, notifications)
 
     async with make_client(app) as client:
-        params, call_id = await _begin_flow(client, sessions, notifications)
-        response = await client.get(CALLBACK, params=params)
+        state, nonce, call_id = await _begin_flow(client, sessions, notifications)
+        base = {"code": "synthetic-code", "state": state}
+        rejected = [
+            await client.get(CALLBACK, params={**base, "code_verifier": "x" * 43}),
+            await client.get(CALLBACK, params={**base, "nonce": nonce}),
+            await client.get(
+                CALLBACK, params={**base, "redirect_uri": "https://attacker.invalid/cb"}
+            ),
+            await client.get(CALLBACK, params={**base, "verifier": "x" * 43}),
+        ]
+        # The rejections must not have claimed or consumed the state: the clean callback works.
+        transport.token_payload = {
+            "id_token": sign_id_token(nonce=nonce),
+            "userinfo": {"sub": "synthetic-uaepass-subject"},
+        }
+        accepted = await client.get(CALLBACK, params=base)
+
+    assert [response.status_code for response in rejected] == [400, 400, 400, 400]
+    assert accepted.status_code == 200
+    assert await _identity_count(sessions, call_id) == 1
+
+
+@pytest.mark.asyncio
+async def test_successful_callback_exchanges_with_the_stored_verifier_and_registered_redirect_uri(
+    database_url: str, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    transport = FakeOIDCTransport(token_payload={"id_token": "unused"})
+    notifications = MockNotificationGateway()
+    app = _real_adapter_app(sessions, transport, notifications)
+
+    async with make_client(app) as client:
+        state, nonce, call_id = await _begin_flow(client, sessions, notifications)
+        async with sessions() as session:
+            row = await _state_row(session, state)
+            assert row is not None
+            stored_verifier = row.code_verifier
+        transport.token_payload = {
+            "id_token": sign_id_token(nonce=nonce),
+            "userinfo": {
+                "sub": "synthetic-uaepass-subject",
+                "name": "Synthetic Caller",
+            },
+        }
+        response = await client.get(
+            CALLBACK, params={"code": "synthetic-code", "state": state}
+        )
 
     assert response.status_code == 200
     payload = response.json()
@@ -117,24 +189,92 @@ async def test_successful_callback_exchanges_the_code_and_persists_the_identity(
     assert payload["full_name"] == "Synthetic Caller"
     assert payload["authenticated_at"] is not None
 
-    # The exchange used the stored verifier, not anything the callback supplied.
-    assert uaepass.exchange_calls == [
-        ("synthetic-authorization-code", params["code_verifier"])
-    ]
-    async with sessions() as session:
-        identity = await session.scalar(
-            select(CallIdentity).where(CallIdentity.call_id == call_id)
-        )
-    assert identity is not None
-    assert identity.subject == "synthetic-uaepass-subject"
-    assert identity.authenticated_at.tzinfo is not None
+    # The exchange used the stored verifier and the absolute registered redirect URI.
+    assert len(transport.post_calls) == 1
+    url, form = transport.post_calls[0]
+    assert url == SYNTHETIC_TOKEN_ENDPOINT
+    assert form["grant_type"] == "authorization_code"
+    assert form["code"] == "synthetic-code"
+    assert form["code_verifier"] == stored_verifier
+    assert form["redirect_uri"] == SYNTHETIC_REDIRECT_URI
+    assert form["client_id"] == "synthetic-uaepass-client-id"
+    assert form["client_secret"] == "synthetic-uaepass-client-secret-0123456789"
+    assert transport.get_calls == ["https://uaepass.synthetic.invalid/jwks"]
+    assert await _identity_count(sessions, call_id) == 1
 
 
 @pytest.mark.asyncio
-async def test_the_sms_link_is_single_use(
+@pytest.mark.parametrize(
+    "case", ["signature", "issuer", "audience", "expiry", "nonce", "userinfo_sub"]
+)
+async def test_id_token_validation_failures_never_persist_identity_and_release_the_claim(
+    database_url: str,
+    sessions: async_sessionmaker[AsyncSession],
+    case: str,
+) -> None:
+    transport = FakeOIDCTransport(token_payload={"id_token": "unused"})
+    notifications = MockNotificationGateway()
+    app = _real_adapter_app(sessions, transport, notifications)
+
+    async with make_client(app) as client:
+        state, nonce, call_id = await _begin_flow(client, sessions, notifications)
+        transport.token_payload = _bad_token_payload(case, nonce)
+        failed = await client.get(
+            CALLBACK, params={"code": "synthetic-code", "state": state}
+        )
+
+        assert failed.status_code == 502
+        assert await _identity_count(sessions, call_id) == 0
+        async with sessions() as session:
+            row = await _state_row(session, state)
+            assert row is not None
+            assert row.consumed_at is None
+            assert row.claim_token_hash is None  # the failure released the claim
+
+        # The release makes the same callback retryable: a valid token now succeeds.
+        transport.token_payload = {
+            "id_token": sign_id_token(nonce=nonce),
+            "userinfo": {"sub": "synthetic-uaepass-subject"},
+        }
+        retried = await client.get(
+            CALLBACK, params={"code": "synthetic-code", "state": state}
+        )
+
+    assert retried.status_code == 200
+    assert await _identity_count(sessions, call_id) == 1
+
+
+def _bad_token_payload(case: str, nonce: str) -> dict[str, object]:
+    if case == "signature":
+        forged_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        return {"id_token": sign_id_token(nonce=nonce, key=forged_key)}
+    if case == "issuer":
+        return {
+            "id_token": sign_id_token(nonce=nonce, issuer="https://attacker.invalid")
+        }
+    if case == "audience":
+        return {"id_token": sign_id_token(nonce=nonce, audience="another-client")}
+    if case == "expiry":
+        return {"id_token": sign_id_token(nonce=nonce, expires_in=-60)}
+    if case == "nonce":
+        return {"id_token": sign_id_token(nonce="synthetic-wrong-nonce")}
+    if case == "userinfo_sub":
+        return {
+            "id_token": sign_id_token(nonce=nonce),
+            "userinfo": {"sub": "someone-else", "name": "Mallory"},
+        }
+    raise AssertionError(f"unknown case {case}")
+
+
+# --- Blocker 2: retryable atomic claims ----------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_provider_failure_releases_the_claim_for_retry(
     database_url: str, sessions: async_sessionmaker[AsyncSession]
 ) -> None:
-    uaepass = MockUaePassGateway(_identity())
+    uaepass = MockUaePassGateway(identity=_identity())
+    uaepass.error = GatewayTimeoutError("synthetic timeout")
     notifications = MockNotificationGateway()
     app = build_dda_app(
         make_settings(),
@@ -144,31 +284,62 @@ async def test_the_sms_link_is_single_use(
     )
 
     async with make_client(app) as client:
-        params, call_id = await _begin_flow(client, sessions, notifications)
-        first = await client.get(CALLBACK, params=params)
-        replay = await client.get(CALLBACK, params=params)
+        state, _, call_id = await _begin_flow(client, sessions, notifications)
+        params = {"code": "synthetic-code", "state": state}
+        failed = await client.get(CALLBACK, params=params)
+        assert failed.status_code == 502
+        assert await _identity_count(sessions, call_id) == 0
+        async with sessions() as session:
+            row = await _state_row(session, state)
+            assert row is not None
+            assert row.consumed_at is None
+            assert row.claim_token_hash is None
 
-    assert first.status_code == 200
-    assert replay.status_code == 401
-    assert len(uaepass.exchange_calls) == 1
-    async with sessions() as session:
-        identity_count = await session.scalar(
-            select(func.count())
-            .select_from(CallIdentity)
-            .where(CallIdentity.call_id == call_id)
-        )
-    assert identity_count == 1
+        uaepass.error = None
+        retried = await client.get(CALLBACK, params=params)
+
+    assert retried.status_code == 200
+    assert await _identity_count(sessions, call_id) == 1
+    assert len(uaepass.exchange_calls) == 2
 
 
 @pytest.mark.asyncio
-async def test_two_independent_workers_allow_exactly_one_success_for_the_same_callback(
+async def test_validation_failure_releases_the_claim_for_retry(
     database_url: str, sessions: async_sessionmaker[AsyncSession]
 ) -> None:
-    """Cross-instance replay: two apps on separate engines share one Postgres row."""
+    uaepass = MockUaePassGateway(identity=_identity())
+    uaepass.validation_error = GatewayResponseError("synthetic invalid token")
+    notifications = MockNotificationGateway()
+    app = build_dda_app(
+        make_settings(),
+        sessions,
+        uaepass_gateway=uaepass,
+        notification_gateway=notifications,
+    )
+
+    async with make_client(app) as client:
+        state, _, call_id = await _begin_flow(client, sessions, notifications)
+        params = {"code": "synthetic-code", "state": state}
+        failed = await client.get(CALLBACK, params=params)
+        assert failed.status_code == 502
+        assert await _identity_count(sessions, call_id) == 0
+
+        uaepass.validation_error = None
+        retried = await client.get(CALLBACK, params=params)
+
+    assert retried.status_code == 200
+    assert await _identity_count(sessions, call_id) == 1
+
+
+@pytest.mark.asyncio
+async def test_concurrent_callbacks_allow_exactly_one_winner(
+    database_url: str, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    """Two apps on separate engines share one Postgres row: exactly one callback wins."""
 
     notifications = MockNotificationGateway()
-    first_uaepass = MockUaePassGateway(_identity())
-    second_uaepass = MockUaePassGateway(_identity())
+    first_uaepass = MockUaePassGateway(identity=_identity())
+    second_uaepass = MockUaePassGateway(identity=_identity())
     app_a = build_dda_app(
         make_settings(),
         sessions,
@@ -184,37 +355,58 @@ async def test_two_independent_workers_allow_exactly_one_success_for_the_same_ca
             notification_gateway=notifications,
         )
         async with make_client(app_a) as client_a, make_client(app_b) as client_b:
-            # Cross-instance replay: worker A consumes, worker B's replay of the same callback fails.
-            params, call_id = await _begin_flow(client_a, sessions, notifications)
-            consumed = await client_a.get(CALLBACK, params=params)
-            assert consumed.status_code == 200
-            replay = await client_b.get(CALLBACK, params=params)
-            assert replay.status_code == 401
-
-            # Concurrent callbacks against two independent workers allow exactly one success.
-            params2, _ = await _begin_flow(client_a, sessions, notifications)
+            state, _, call_id = await _begin_flow(client_a, sessions, notifications)
+            params = {"code": "synthetic-code", "state": state}
             first, second = await asyncio.gather(
-                client_a.get(CALLBACK, params=params2),
-                client_b.get(CALLBACK, params=params2),
+                client_a.get(CALLBACK, params=params),
+                client_b.get(CALLBACK, params=params),
             )
 
     assert sorted([first.status_code, second.status_code]) == [200, 401]
     exchanges = first_uaepass.exchange_calls + second_uaepass.exchange_calls
-    assert len(exchanges) == 2  # one per flow; the replays never reached the exchange
-    async with sessions() as session:
-        identity_count = await session.scalar(
-            select(func.count())
-            .select_from(CallIdentity)
-            .where(CallIdentity.call_id == call_id)
-        )
-    assert identity_count == 1
+    assert len(exchanges) == 1  # the loser never reached the exchange
+    assert await _identity_count(sessions, call_id) == 1
 
 
 @pytest.mark.asyncio
-async def test_redirect_uri_mismatch_is_rejected_without_consuming_the_state(
+async def test_cross_instance_replay_fails(
     database_url: str, sessions: async_sessionmaker[AsyncSession]
 ) -> None:
-    uaepass = MockUaePassGateway(_identity())
+    notifications = MockNotificationGateway()
+    first_uaepass = MockUaePassGateway(identity=_identity())
+    second_uaepass = MockUaePassGateway(identity=_identity())
+    app_a = build_dda_app(
+        make_settings(),
+        sessions,
+        uaepass_gateway=first_uaepass,
+        notification_gateway=notifications,
+    )
+
+    async with session_factory_for(database_url) as other_sessions:
+        app_b = build_dda_app(
+            make_settings(),
+            other_sessions,
+            uaepass_gateway=second_uaepass,
+            notification_gateway=notifications,
+        )
+        async with make_client(app_a) as client_a, make_client(app_b) as client_b:
+            state, _, call_id = await _begin_flow(client_a, sessions, notifications)
+            params = {"code": "synthetic-code", "state": state}
+            consumed = await client_a.get(CALLBACK, params=params)
+            assert consumed.status_code == 200
+            replay = await client_b.get(CALLBACK, params=params)
+
+    assert replay.status_code == 401
+    assert await _identity_count(sessions, call_id) == 1
+    assert len(first_uaepass.exchange_calls) == 1
+    assert second_uaepass.exchange_calls == []
+
+
+@pytest.mark.asyncio
+async def test_the_sms_link_is_single_use(
+    database_url: str, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    uaepass = MockUaePassGateway(identity=_identity())
     notifications = MockNotificationGateway()
     app = build_dda_app(
         make_settings(),
@@ -224,28 +416,25 @@ async def test_redirect_uri_mismatch_is_rejected_without_consuming_the_state(
     )
 
     async with make_client(app) as client:
-        params, _ = await _begin_flow(client, sessions, notifications)
-        attacked = await client.get(
-            CALLBACK,
-            params={**params, "redirect_uri": "https://attacker.invalid/callback"},
-        )
-        relative = await client.get(
-            CALLBACK, params={**params, "redirect_uri": "/auth/uaepass/callback"}
-        )
-        # The invalid attempts must not have consumed the row: the valid callback still works.
-        valid = await client.get(CALLBACK, params=params)
+        state, _, call_id = await _begin_flow(client, sessions, notifications)
+        params = {"code": "synthetic-code", "state": state}
+        first = await client.get(CALLBACK, params=params)
+        replay = await client.get(CALLBACK, params=params)
 
-    assert attacked.status_code == 401
-    assert relative.status_code == 401
-    assert valid.status_code == 200
+    assert first.status_code == 200
+    assert replay.status_code == 401
     assert len(uaepass.exchange_calls) == 1
+    assert await _identity_count(sessions, call_id) == 1
+
+
+# --- Blocker 3: one active state per call, identity immutability ---------------
 
 
 @pytest.mark.asyncio
-async def test_nonce_and_pkce_mismatches_are_rejected_without_consuming_the_state(
+async def test_begin_refuses_a_second_active_state_and_a_verified_identity(
     database_url: str, sessions: async_sessionmaker[AsyncSession]
 ) -> None:
-    uaepass = MockUaePassGateway(_identity())
+    uaepass = MockUaePassGateway(identity=_identity())
     notifications = MockNotificationGateway()
     app = build_dda_app(
         make_settings(),
@@ -255,48 +444,91 @@ async def test_nonce_and_pkce_mismatches_are_rejected_without_consuming_the_stat
     )
 
     async with make_client(app) as client:
-        params, _ = await _begin_flow(client, sessions, notifications)
-        wrong_nonce = await client.get(
-            CALLBACK, params={**params, "nonce": "synthetic-wrong-nonce"}
-        )
-        wrong_verifier = await client.get(
-            CALLBACK, params={**params, "code_verifier": "x" * 43}
-        )
-        valid = await client.get(CALLBACK, params=params)
+        state, _, call_id = await _begin_flow(client, sessions, notifications)
 
-    assert wrong_nonce.status_code == 401
-    assert wrong_verifier.status_code == 401
-    assert valid.status_code == 200
-    assert len(uaepass.exchange_calls) == 1
-
-
-@pytest.mark.asyncio
-async def test_a_provider_failure_completes_no_authentication(
-    database_url: str, sessions: async_sessionmaker[AsyncSession]
-) -> None:
-    uaepass = MockUaePassGateway(
-        _identity(), error=GatewayTimeoutError("synthetic timeout")
-    )
-    notifications = MockNotificationGateway()
-    app = build_dda_app(
-        make_settings(),
-        sessions,
-        uaepass_gateway=uaepass,
-        notification_gateway=notifications,
-    )
-
-    async with make_client(app) as client:
-        params, call_id = await _begin_flow(client, sessions, notifications)
-        response = await client.get(CALLBACK, params=params)
-
-    assert response.status_code == 502
+    call_uuid = UUID(call_id)
     async with sessions() as session:
-        identity_count = await session.scalar(
-            select(func.count())
-            .select_from(CallIdentity)
-            .where(CallIdentity.call_id == call_id)
+        service = AuthenticationService(
+            session, settings=make_settings(), uaepass=uaepass
         )
-    assert identity_count == 0
+        # A second begin while the first state is still active is refused.
+        with pytest.raises(OIDCStateExistsError):
+            await service.begin_uaepass(call_uuid)
+        # Completing the first flow persists the identity...
+        params = {"code": "synthetic-code", "state": state}
+        async with make_client(app) as client:
+            completed = await client.get(CALLBACK, params=params)
+        assert completed.status_code == 200
+        # ...and a new flow can never replace the verified identity.
+        with pytest.raises(IdentityAlreadyVerifiedError):
+            await service.begin_uaepass(call_uuid)
+
+    async with sessions() as session:
+        rows = (
+            await session.execute(
+                select(OIDCStateRow).where(OIDCStateRow.call_id == call_uuid)
+            )
+        ).all()
+    assert len(rows) == 1
+
+
+@pytest.mark.asyncio
+async def test_finalize_never_replaces_an_already_verified_identity(
+    database_url: str, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    """A second state created before the identity landed must not overwrite it at finalize."""
+
+    uaepass = MockUaePassGateway(identity=_identity())
+    notifications = MockNotificationGateway()
+    app = build_dda_app(
+        make_settings(),
+        sessions,
+        uaepass_gateway=uaepass,
+        notification_gateway=notifications,
+    )
+
+    async with make_client(app) as client:
+        state, _, call_id = await _begin_flow(client, sessions, notifications)
+        completed = await client.get(
+            CALLBACK, params={"code": "synthetic-code", "state": state}
+        )
+        assert completed.status_code == 200
+
+    call_uuid = UUID(call_id)
+    # Simulate a second flow whose state was created before the first identity landed.
+    async with sessions() as session:
+        store = OIDCStateStore(session)
+        second_state = "synthetic-second-state-" + call_id
+        await store.create(
+            OIDCStateRecord(
+                call_id=call_uuid,
+                state_hash=digest_state(second_state),
+                nonce="synthetic-second-nonce",
+                code_verifier="synthetic-second-verifier".ljust(43, "x"),
+                redirect_uri=SYNTHETIC_REDIRECT_URI,
+                expires_at=datetime.now(UTC) + timedelta(minutes=5),
+            )
+        )
+
+    async with make_client(app) as client:
+        replaced = await client.get(
+            CALLBACK, params={"code": "synthetic-code", "state": second_state}
+        )
+
+    assert replaced.status_code == 409
+    async with sessions() as session:
+        identities = (
+            await session.execute(
+                select(CallIdentity).where(CallIdentity.call_id == call_uuid)
+            )
+        ).all()
+        second_row = await _state_row(session, second_state)
+    assert len(identities) == 1
+    assert identities[0][0].subject == "synthetic-uaepass-subject"
+    assert second_row is not None and second_row.consumed_at is None
+
+
+# --- Configuration and adapter units -------------------------------------------
 
 
 def test_a_relative_redirect_uri_setting_is_invalid(
@@ -319,7 +551,7 @@ async def test_an_unconfigured_redirect_uri_blocks_the_flow(
     app = build_dda_app(
         make_settings(oidc_redirect_uri=None),
         sessions,
-        uaepass_gateway=MockUaePassGateway(_identity()),
+        uaepass_gateway=MockUaePassGateway(identity=_identity()),
         notification_gateway=notifications,
     )
     body = genesys_body()
@@ -335,40 +567,51 @@ async def test_an_unconfigured_redirect_uri_blocks_the_flow(
     assert notifications.sms_calls == []
 
 
-class _FakeTransport:
-    """Records the token request and answers a synthetic payload; performs no network I/O."""
+@pytest.mark.asyncio
+async def test_an_unconfigured_issuer_blocks_the_callback_before_claiming(
+    database_url: str, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    notifications = MockNotificationGateway()
+    app = build_dda_app(
+        make_settings(uaepass_issuer=None),
+        sessions,
+        uaepass_gateway=MockUaePassGateway(identity=_identity()),
+        notification_gateway=notifications,
+    )
 
-    def __init__(self, payload: dict[str, object]) -> None:
-        self._payload = payload
-        self.calls: list[tuple[str, dict[str, str]]] = []
+    async with make_client(app) as client:
+        state, _, call_id = await _begin_flow(client, sessions, notifications)
+        response = await client.get(
+            CALLBACK, params={"code": "synthetic-code", "state": state}
+        )
 
-    async def post_form(self, url: str, form: dict[str, str]) -> dict[str, object]:
-        self.calls.append((url, dict(form)))
-        return self._payload
+    assert response.status_code == 503
+    assert await _identity_count(sessions, call_id) == 0
+    async with sessions() as session:
+        row = await _state_row(session, state)
+        assert row is not None
+        assert row.claim_token_hash is None  # the config check happens before any claim
 
 
 @pytest.mark.asyncio
 async def test_the_uaepass_adapter_exchanges_through_its_injected_transport() -> None:
-    transport = _FakeTransport(
-        {
-            "sub": "synthetic-subject",
-            "name": "Synthetic Caller",
-            "email": "synthetic@example.invalid",
-            "phone_number": "+971500000000",
+    transport = FakeOIDCTransport(
+        token_payload={
+            "id_token": "synthetic-id-token",
+            "access_token": "synthetic-access-token",
         }
     )
     adapter = UaePassAdapter.from_settings(make_settings(), transport=transport)
 
-    identity = await adapter.exchange_code(
-        "synthetic-code", "synthetic-verifier".ljust(43, "x")
+    result = await adapter.exchange_code(
+        "synthetic-code", "synthetic-verifier".ljust(43, "x"), SYNTHETIC_REDIRECT_URI
     )
 
-    assert identity.subject == "synthetic-subject"
-    assert identity.full_name == "Synthetic Caller"
-    assert identity.email == "synthetic@example.invalid"
-    assert identity.phone_number == "+971500000000"
-    assert len(transport.calls) == 1
-    url, form = transport.calls[0]
+    assert isinstance(result, OIDCTokenResult)
+    assert result.id_token == "synthetic-id-token"
+    assert result.access_token == "synthetic-access-token"
+    assert len(transport.post_calls) == 1
+    url, form = transport.post_calls[0]
     assert url == SYNTHETIC_TOKEN_ENDPOINT
     assert form["grant_type"] == "authorization_code"
     assert form["code"] == "synthetic-code"
@@ -379,11 +622,63 @@ async def test_the_uaepass_adapter_exchanges_through_its_injected_transport() ->
 
 
 @pytest.mark.asyncio
-async def test_the_uaepass_adapter_rejects_a_payload_without_a_subject() -> None:
-    transport = _FakeTransport({"name": "No Subject"})
+async def test_the_uaepass_adapter_rejects_a_payload_without_an_id_token() -> None:
+    transport = FakeOIDCTransport(
+        token_payload={"access_token": "synthetic-access-token"}
+    )
     adapter = UaePassAdapter.from_settings(make_settings(), transport=transport)
 
     with pytest.raises(GatewayResponseError):
         await adapter.exchange_code(
-            "synthetic-code", "synthetic-verifier".ljust(43, "x")
+            "synthetic-code",
+            "synthetic-verifier".ljust(43, "x"),
+            SYNTHETIC_REDIRECT_URI,
         )
+
+
+@pytest.mark.asyncio
+async def test_the_uaepass_adapter_validates_a_synthetic_id_token_end_to_end() -> None:
+    nonce = "synthetic-nonce"
+    transport = FakeOIDCTransport(
+        token_payload={"id_token": sign_id_token(nonce=nonce)}
+    )
+    adapter = UaePassAdapter.from_settings(make_settings(), transport=transport)
+    token = await adapter.exchange_code(
+        "synthetic-code", "verifier", SYNTHETIC_REDIRECT_URI
+    )
+
+    identity = await adapter.validate_identity(
+        token,
+        OIDCIdentityExpectation(
+            issuer="https://uaepass.synthetic.invalid",
+            audience="synthetic-uaepass-client-id",
+            nonce=nonce,
+        ),
+    )
+
+    assert identity.subject == "synthetic-uaepass-subject"
+    assert identity.full_name == "Synthetic Caller"
+    assert identity.email == "synthetic@example.invalid"
+
+
+@pytest.mark.asyncio
+async def test_the_uaepass_adapter_rejects_a_wrong_nonce() -> None:
+    transport = FakeOIDCTransport(
+        token_payload={"id_token": sign_id_token(nonce="actual-nonce")}
+    )
+    adapter = UaePassAdapter.from_settings(make_settings(), transport=transport)
+    token = await adapter.exchange_code(
+        "synthetic-code", "verifier", SYNTHETIC_REDIRECT_URI
+    )
+
+    with pytest.raises(GatewayResponseError) as excinfo:
+        await adapter.validate_identity(
+            token,
+            OIDCIdentityExpectation(
+                issuer="https://uaepass.synthetic.invalid",
+                audience="synthetic-uaepass-client-id",
+                nonce="expected-nonce",
+            ),
+        )
+    assert "actual-nonce" not in str(excinfo.value)
+    assert "expected-nonce" not in str(excinfo.value)

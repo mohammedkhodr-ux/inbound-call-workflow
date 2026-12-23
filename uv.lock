@@ -607,6 +607,7 @@ source = { editable = "packages/py/dda-call-center" }
 dependencies = [
     { name = "db" },
     { name = "pydantic" },
+    { name = "pyjwt", extra = ["crypto"] },
     { name = "sqlalchemy", extra = ["asyncio"] },
 ]
 
@@ -614,6 +615,7 @@ dependencies = [
 requires-dist = [
     { name = "db", editable = "packages/py/db" },
     { name = "pydantic", specifier = ">=2.14.4" },
+    { name = "pyjwt", extras = ["crypto"], specifier = ">=2.10" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.1.4" },
 ]
 

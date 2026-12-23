@@ -12,6 +12,8 @@ from dda_call_center.adapters.base import GatewayError, GatewayResponseError
 from dda_call_center.models import (
     DeliveryResult,
     EmailMessage,
+    OIDCIdentityExpectation,
+    OIDCTokenResult,
     SmsMessage,
     Ticket,
     TicketCreate,
@@ -22,19 +24,40 @@ from dda_call_center.models import (
 
 
 class MockUaePassGateway:
-    """Records code exchanges and returns a configured synthetic identity."""
+    """Records code exchanges and identity validations; returns configured synthetic results.
+
+    `error` fails the exchange (provider/transport failure) and `validation_error` fails the ID
+    token validation, so tests can prove the claim is released and the callback retryable.
+    """
 
     def __init__(
-        self, identity: VerifiedIdentity, error: GatewayError | None = None
+        self,
+        identity: VerifiedIdentity,
+        token: OIDCTokenResult | None = None,
+        error: GatewayError | None = None,
+        validation_error: GatewayError | None = None,
     ) -> None:
         self._identity = identity
+        self._token = token or OIDCTokenResult(id_token="synthetic-id-token")
         self.error = error
-        self.exchange_calls: list[tuple[str, str]] = []
+        self.validation_error = validation_error
+        self.exchange_calls: list[tuple[str, str, str]] = []
+        self.validate_calls: list[tuple[OIDCTokenResult, OIDCIdentityExpectation]] = []
 
-    async def exchange_code(self, code: str, verifier: str) -> VerifiedIdentity:
-        self.exchange_calls.append((code, verifier))
+    async def exchange_code(
+        self, code: str, verifier: str, redirect_uri: str
+    ) -> OIDCTokenResult:
+        self.exchange_calls.append((code, verifier, redirect_uri))
         if self.error is not None:
             raise self.error
+        return self._token
+
+    async def validate_identity(
+        self, token: OIDCTokenResult, expected: OIDCIdentityExpectation
+    ) -> VerifiedIdentity:
+        self.validate_calls.append((token, expected))
+        if self.validation_error is not None:
+            raise self.validation_error
         return self._identity
 
 

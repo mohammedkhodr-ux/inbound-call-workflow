@@ -92,12 +92,22 @@ class CallIdentity(SQLModel, table=True):
 class OIDCState(SQLModel, table=True):
     """One UAEPASS authorization attempt, shared across workers (spec section 4).
 
-    Only the state's SHA-256 hash is persisted, never the raw state. Consumption is a conditional
-    UPDATE guarded by `consumed_at IS NULL`, so replay protection holds across processes: two
-    workers racing the same valid callback allow exactly one success.
+    Only the state's and claim token's SHA-256 hashes are persisted, never the raw values.
+    Consumption happens through atomic claim/finalize/release: `claim_valid` sets the claim fields
+    with a conditional UPDATE, `finalize` consumes the row and inserts the identity in one
+    transaction, and `release` clears the claim for retries. The partial unique index allows one
+    active (unconsumed) state per call.
     """
 
     __tablename__ = "oidc_states"
+    __table_args__ = (
+        Index(
+            "uq_oidc_states_active_call",
+            "call_id",
+            unique=True,
+            postgresql_where=text("consumed_at IS NULL"),
+        ),
+    )
 
     id: uuid.UUID = Field(
         default_factory=uuid.uuid4, sa_column=Column(Uuid, primary_key=True)
@@ -113,6 +123,12 @@ class OIDCState(SQLModel, table=True):
     redirect_uri: str = Field(sa_column=Column(String(2048), nullable=False))
     expires_at: datetime = Field(
         sa_column=Column(DateTime(timezone=True), nullable=False)
+    )
+    claim_token_hash: str | None = Field(
+        default=None, sa_column=Column(String(64), nullable=True)
+    )
+    claim_expires_at: datetime | None = Field(
+        default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
     )
     consumed_at: datetime | None = Field(
         default=None, sa_column=Column(DateTime(timezone=True), nullable=True)

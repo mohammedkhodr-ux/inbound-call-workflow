@@ -1,8 +1,9 @@
 from datetime import datetime
-from typing import Self
+from typing import Any, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from env.dda_call_center import require_absolute_uri
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class DTO(BaseModel):
@@ -115,3 +116,59 @@ class SmsMessage(DTO):
     to: str = Field(min_length=1)
     body: str
     language: str = Field(min_length=1)
+
+
+class OIDCStateRecord(DTO):
+    """The persisted form of one authorization attempt (spec section 4 data model).
+
+    Only the state's SHA-256 hash is stored, never the raw state. The redirect URI must be the
+    absolute registered callback URL; relative values are invalid.
+    """
+
+    call_id: UUID
+    state_hash: str = Field(pattern="^[0-9a-f]{64}$", repr=False)
+    nonce: str = Field(min_length=1, repr=False)
+    code_verifier: str = Field(min_length=43, max_length=128, repr=False)
+    redirect_uri: str = Field(min_length=1)
+    expires_at: datetime
+
+    @field_validator("redirect_uri")
+    @classmethod
+    def _redirect_uri_is_absolute(cls, value: str) -> str:
+        return require_absolute_uri(value)
+
+    @field_validator("expires_at")
+    @classmethod
+    def _expiry_is_aware(cls, value: datetime) -> datetime:
+        if value.tzinfo is None:
+            raise ValueError("expires_at must be timezone-aware")
+        return value
+
+
+class OIDCStateClaim(DTO):
+    """A short-lived atomic claim on one state row, held while the code exchange runs.
+
+    Only the claim token's hash is persisted; the raw token never leaves this DTO's holder.
+    """
+
+    claim_token: str = Field(min_length=1, repr=False)
+    call_id: UUID
+    nonce: str = Field(min_length=1, repr=False)
+    code_verifier: str = Field(min_length=43, max_length=128, repr=False)
+    redirect_uri: str = Field(min_length=1)
+
+
+class OIDCTokenResult(DTO):
+    """The raw token-endpoint payload. Untrusted until `validate_identity` validates the ID token."""
+
+    id_token: str = Field(min_length=1, repr=False)
+    access_token: str | None = Field(default=None, repr=False)
+    userinfo: dict[str, Any] | None = Field(default=None, repr=False)
+
+
+class OIDCIdentityExpectation(DTO):
+    """What a validated ID token must match: issuer, audience, and the stored nonce."""
+
+    issuer: str = Field(min_length=1)
+    audience: str = Field(min_length=1)
+    nonce: str = Field(min_length=1, repr=False)

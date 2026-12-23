@@ -1,9 +1,11 @@
-"""Task 5: the shared OIDC state store — distributed, single-use callback consumption.
+"""Task 5 (hardened): the shared OIDC state store — atomic claim/finalize/release.
 
-Runs against a disposable Postgres (`DDA_TEST_DATABASE_URL`). The store keeps only the state hash;
-`consume_valid` validates state, nonce, PKCE verifier, absolute redirect URI and expiry against the
-shared row, then atomically marks it consumed, so two independent store/session instances allow
-exactly one success and invalid callbacks never consume the row.
+Runs against a disposable Postgres (`DDA_TEST_DATABASE_URL`). Only the state hash and the claim
+token hash are persisted. `claim_valid` atomically claims an unconsumed, unexpired, unclaimed row
+with a short claim expiry; `finalize` conditionally consumes that claim and inserts the identity in
+one transaction; `release` clears the claim so provider/validation failures stay retryable and
+claim expiry recovers interrupted workers. Two independent store/session instances allow exactly
+one winner, and cross-instance replay fails. All failures are value-free.
 """
 
 import asyncio
@@ -23,20 +25,23 @@ import pytest_asyncio
 from alembic import command
 from alembic.config import Config
 from db import create_engine
-from db.models.dda_call_center import Call
+from db.models.dda_call_center import Call, CallIdentity
 from db.models.dda_call_center import OIDCState as OIDCStateRow
+from dda_call_center.models import OIDCStateClaim, OIDCStateRecord, VerifiedIdentity
 from dda_call_center.security import OIDCCallback, OIDCError
+from dda_call_center.services import oidc_state_store
 from dda_call_center.services.oidc_state_store import (
-    OIDCStateRecord,
+    IdentityAlreadyVerifiedError,
+    OIDCStateExistsError,
     OIDCStateStore,
+    OIDCStateStoreError,
     digest_state,
 )
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.pool import NullPool
-from sqlalchemy import text
 
 DB_PROJECT = Path(__file__).resolve().parents[2] / "db"
 TEST_DATABASE_URL = "DDA_TEST_DATABASE_URL"
@@ -123,25 +128,23 @@ def _material(call_id: UUID, **overrides: object) -> dict[str, object]:
 
 def _record(values: dict[str, object]) -> OIDCStateRecord:
     return OIDCStateRecord(
-        call_id=values["call_id"],
-        state_hash=values["state_hash"],
-        nonce=values["nonce"],
-        code_verifier=values["code_verifier"],
-        redirect_uri=values["redirect_uri"],
-        expires_at=values["expires_at"],
+        call_id=cast(UUID, values["call_id"]),
+        state_hash=cast(str, values["state_hash"]),
+        nonce=cast(str, values["nonce"]),
+        code_verifier=cast(str, values["code_verifier"]),
+        redirect_uri=cast(str, values["redirect_uri"]),
+        expires_at=cast(datetime, values["expires_at"]),
     )
 
 
-def _callback(values: dict[str, object], **overrides: str) -> OIDCCallback:
-    params = {
-        "code": "synthetic-authorization-code",
-        "state": values["state"],
-        "nonce": values["nonce"],
-        "code_verifier": values["code_verifier"],
-        "redirect_uri": values["redirect_uri"],
-    }
-    params.update(overrides)
-    return OIDCCallback.model_validate(params)
+def _callback(values: dict[str, object]) -> OIDCCallback:
+    return OIDCCallback(
+        code="synthetic-authorization-code", state=cast(str, values["state"])
+    )
+
+
+def _identity(subject: str = "synthetic-uaepass-subject") -> VerifiedIdentity:
+    return VerifiedIdentity(subject=subject, full_name="Synthetic Caller")
 
 
 async def _stored_row(session: AsyncSession, state_hash: object) -> OIDCStateRow | None:
@@ -151,7 +154,7 @@ async def _stored_row(session: AsyncSession, state_hash: object) -> OIDCStateRow
 
 
 @pytest.mark.asyncio
-async def test_create_persists_the_hash_and_never_the_raw_state(
+async def test_create_persists_only_hashes_and_no_claim(
     database_url: str, sessions: async_sessionmaker[AsyncSession], call_id: UUID
 ) -> None:
     values = _material(call_id)
@@ -167,6 +170,8 @@ async def test_create_persists_the_hash_and_never_the_raw_state(
     assert row.code_verifier == record.code_verifier
     assert row.redirect_uri == REDIRECT_URI
     assert row.consumed_at is None
+    assert row.claim_token_hash is None
+    assert row.claim_expires_at is None
     columns = {column.name for column in OIDCStateRow.__table__.columns}
     assert columns == {
         "id",
@@ -176,6 +181,8 @@ async def test_create_persists_the_hash_and_never_the_raw_state(
         "code_verifier",
         "redirect_uri",
         "expires_at",
+        "claim_token_hash",
+        "claim_expires_at",
         "consumed_at",
         "created_at",
     }
@@ -183,65 +190,105 @@ async def test_create_persists_the_hash_and_never_the_raw_state(
 
 
 @pytest.mark.asyncio
-async def test_consume_valid_returns_the_record_and_marks_the_row_consumed(
+async def test_one_active_state_per_call(
+    database_url: str, sessions: async_sessionmaker[AsyncSession], call_id: UUID
+) -> None:
+    first = _material(call_id)
+    second = _material(call_id)
+    async with sessions() as session:
+        store = OIDCStateStore(session)
+        await store.create(_record(first))
+        with pytest.raises(OIDCStateExistsError):
+            await store.create(_record(second))
+
+    async with sessions() as session:
+        rows = (
+            await session.execute(
+                select(OIDCStateRow).where(OIDCStateRow.call_id == call_id)
+            )
+        ).all()
+    assert len(rows) == 1
+
+
+@pytest.mark.asyncio
+async def test_create_retires_an_expired_state_so_a_new_flow_can_start(
+    database_url: str,
+    sessions: async_sessionmaker[AsyncSession],
+    call_id: UUID,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    real_now = oidc_state_store._now
+    expired = _material(call_id, expires_at=datetime.now(UTC) - timedelta(seconds=1))
+    async with sessions() as session:
+        await OIDCStateStore(session).create(_record(expired))
+
+    # Time moves past the first state's expiry: a new flow may start for the same call.
+    monkeypatch.setattr(
+        oidc_state_store, "_now", lambda: real_now() + timedelta(minutes=10)
+    )
+    fresh = _material(call_id)
+    async with sessions() as session:
+        await OIDCStateStore(session).create(_record(fresh))
+        retired = await _stored_row(session, expired["state_hash"])
+        active = await _stored_row(session, fresh["state_hash"])
+    assert retired is not None and retired.consumed_at is not None
+    assert active is not None and active.consumed_at is None
+
+
+@pytest.mark.asyncio
+async def test_claim_valid_returns_the_stored_material_and_marks_the_row_claimed(
     database_url: str, sessions: async_sessionmaker[AsyncSession], call_id: UUID
 ) -> None:
     values = _material(call_id)
     async with sessions() as session:
         store = OIDCStateStore(session)
         await store.create(_record(values))
-        consumed = await store.consume_valid(_callback(values))
+        claim = await store.claim_valid(_callback(values))
 
-    assert consumed.call_id == values["call_id"]
-    assert consumed.consumed_at is not None
-    assert consumed.consumed_at.tzinfo is not None
+    assert isinstance(claim, OIDCStateClaim)
+    assert claim.call_id == call_id
+    assert claim.nonce == values["nonce"]
+    assert claim.code_verifier == values["code_verifier"]
+    assert claim.redirect_uri == REDIRECT_URI
+    assert claim.claim_token
     async with sessions() as session:
         row = await _stored_row(session, values["state_hash"])
-    assert row is not None and row.consumed_at is not None
+    assert row is not None
+    assert row.claim_token_hash == digest_state(claim.claim_token)
+    assert row.claim_token_hash != claim.claim_token  # only the hash is persisted
+    assert row.claim_expires_at is not None
+    assert row.consumed_at is None
 
 
 @pytest.mark.asyncio
-async def test_an_unknown_state_is_rejected(
+async def test_claim_rejects_an_unknown_state(
     database_url: str, sessions: async_sessionmaker[AsyncSession], call_id: UUID
 ) -> None:
     values = _material(call_id)
     async with sessions() as session:
-        store = OIDCStateStore(session)
-        with pytest.raises(OIDCError):
-            await store.consume_valid(_callback(values))
+        with pytest.raises(OIDCError) as excinfo:
+            await OIDCStateStore(session).claim_valid(_callback(values))
+    assert cast(str, values["state"]) not in str(excinfo.value)
 
 
 @pytest.mark.asyncio
-async def test_a_replay_after_success_is_rejected(
+async def test_claim_rejects_an_expired_state_without_claiming_it(
     database_url: str, sessions: async_sessionmaker[AsyncSession], call_id: UUID
 ) -> None:
-    values = _material(call_id)
+    values = _material(call_id, expires_at=datetime.now(UTC) - timedelta(seconds=1))
     async with sessions() as session:
         store = OIDCStateStore(session)
         await store.create(_record(values))
-        await store.consume_valid(_callback(values))
         with pytest.raises(OIDCError):
-            await store.consume_valid(_callback(values))
+            await store.claim_valid(_callback(values))
+        row = await _stored_row(session, values["state_hash"])
+    assert row is not None
+    assert row.claim_token_hash is None
+    assert row.consumed_at is None
 
 
 @pytest.mark.asyncio
-async def test_cross_instance_replay_is_rejected(
-    database_url: str, sessions: async_sessionmaker[AsyncSession], call_id: UUID
-) -> None:
-    """Two independent store/session instances share one row: the second consumption fails."""
-
-    values = _material(call_id)
-    async with sessions() as first_session, sessions() as second_session:
-        first_store = OIDCStateStore(first_session)
-        second_store = OIDCStateStore(second_session)
-        await first_store.create(_record(values))
-        await first_store.consume_valid(_callback(values))
-        with pytest.raises(OIDCError):
-            await second_store.consume_valid(_callback(values))
-
-
-@pytest.mark.asyncio
-async def test_concurrent_valid_callbacks_allow_exactly_one_success(
+async def test_concurrent_claims_allow_exactly_one_winner(
     database_url: str, sessions: async_sessionmaker[AsyncSession], call_id: UUID
 ) -> None:
     values = _material(call_id)
@@ -251,70 +298,252 @@ async def test_concurrent_valid_callbacks_allow_exactly_one_success(
         await first_store.create(_record(values))
 
         results = await asyncio.gather(
-            first_store.consume_valid(_callback(values)),
-            second_store.consume_valid(_callback(values)),
+            first_store.claim_valid(_callback(values)),
+            second_store.claim_valid(_callback(values)),
             return_exceptions=True,
         )
 
-    successes = [result for result in results if isinstance(result, OIDCStateRecord)]
-    failures = [result for result in results if isinstance(result, OIDCError)]
-    assert len(successes) == 1
-    assert len(failures) == 1
+    wins = [result for result in results if isinstance(result, OIDCStateClaim)]
+    losses = [result for result in results if isinstance(result, OIDCError)]
+    assert len(wins) == 1
+    assert len(losses) == 1
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "override",
-    [
-        {"nonce": "synthetic-wrong-nonce"},
-        {"code_verifier": "x" * 43},
-        {"redirect_uri": "https://attacker.invalid/callback"},
-        {"redirect_uri": "/auth/uaepass/callback"},
-    ],
-    ids=["nonce", "pkce-verifier", "absolute-redirect-uri", "relative-redirect-uri"],
-)
-async def test_invalid_callbacks_are_rejected_without_consuming_the_row(
+async def test_cross_instance_second_claim_fails_while_claimed(
+    database_url: str, sessions: async_sessionmaker[AsyncSession], call_id: UUID
+) -> None:
+    values = _material(call_id)
+    async with sessions() as first_session, sessions() as second_session:
+        first_store = OIDCStateStore(first_session)
+        second_store = OIDCStateStore(second_session)
+        await first_store.create(_record(values))
+        await first_store.claim_valid(_callback(values))
+        with pytest.raises(OIDCError):
+            await second_store.claim_valid(_callback(values))
+
+
+@pytest.mark.asyncio
+async def test_claim_expiry_recovers_an_interrupted_worker(
     database_url: str,
     sessions: async_sessionmaker[AsyncSession],
     call_id: UUID,
-    override: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    real_now = oidc_state_store._now
+    values = _material(call_id)
+    async with sessions() as first_session, sessions() as second_session:
+        first_store = OIDCStateStore(first_session, claim_ttl=timedelta(seconds=30))
+        second_store = OIDCStateStore(second_session, claim_ttl=timedelta(seconds=30))
+        await first_store.create(_record(values))
+        stale_claim = await first_store.claim_valid(_callback(values))
+
+        # The first worker dies; time moves past the claim expiry but before the state expiry.
+        monkeypatch.setattr(
+            oidc_state_store, "_now", lambda: real_now() + timedelta(seconds=31)
+        )
+        recovered = await second_store.claim_valid(_callback(values))
+        assert recovered.claim_token != stale_claim.claim_token
+
+        # The interrupted worker's late finalize must fail: its claim token was superseded.
+        with pytest.raises(OIDCError):
+            await first_store.finalize(stale_claim, _identity())
+        # The recovering worker finalizes successfully.
+        identity = await second_store.finalize(recovered, _identity())
+    assert identity.authenticated_at is not None
+
+
+@pytest.mark.asyncio
+async def test_finalize_consumes_the_claim_and_inserts_identity_in_one_transaction(
+    database_url: str, sessions: async_sessionmaker[AsyncSession], call_id: UUID
 ) -> None:
     values = _material(call_id)
     async with sessions() as session:
         store = OIDCStateStore(session)
         await store.create(_record(values))
-        with pytest.raises(OIDCError) as excinfo:
-            await store.consume_valid(_callback(values, **override))
+        claim = await store.claim_valid(_callback(values))
+        identity = await store.finalize(claim, _identity())
 
-        # Value-free failure: no callback material leaks into the error.
+    assert identity.subject == "synthetic-uaepass-subject"
+    assert identity.authenticated_at is not None
+    assert identity.authenticated_at.tzinfo is not None
+    async with sessions() as session:
+        row = await _stored_row(session, values["state_hash"])
+        assert row is not None
+        assert row.consumed_at is not None
+        assert row.claim_token_hash is None
+        assert row.claim_expires_at is None
+        stored_identity = await session.scalar(
+            select(CallIdentity).where(CallIdentity.call_id == call_id)
+        )
+    assert stored_identity is not None
+    assert stored_identity.subject == "synthetic-uaepass-subject"
+
+
+@pytest.mark.asyncio
+async def test_finalize_is_atomic_when_the_identity_insert_fails(
+    database_url: str, sessions: async_sessionmaker[AsyncSession], call_id: UUID
+) -> None:
+    """A failing identity insert rolls back the consumption: the claim row stays unconsumed."""
+
+    values = _material(call_id)
+    async with sessions() as session:
+        store = OIDCStateStore(session)
+        await store.create(_record(values))
+        claim = await store.claim_valid(_callback(values))
+        with pytest.raises(OIDCStateStoreError):
+            # subject exceeds the column length, so the insert fails at the database.
+            await store.finalize(claim, _identity("x" * 300))
+        row = await _stored_row(session, values["state_hash"])
+        assert row is not None
+        assert row.consumed_at is None
+        identities = (
+            await session.execute(
+                select(CallIdentity).where(CallIdentity.call_id == call_id)
+            )
+        ).all()
+    assert identities == []
+
+
+@pytest.mark.asyncio
+async def test_finalize_replay_fails_and_cross_instance_replay_fails(
+    database_url: str, sessions: async_sessionmaker[AsyncSession], call_id: UUID
+) -> None:
+    values = _material(call_id)
+    async with sessions() as first_session, sessions() as second_session:
+        first_store = OIDCStateStore(first_session)
+        second_store = OIDCStateStore(second_session)
+        await first_store.create(_record(values))
+        claim = await first_store.claim_valid(_callback(values))
+        await first_store.finalize(claim, _identity())
+
+        with pytest.raises(OIDCError):
+            await first_store.finalize(claim, _identity())
+        # A second worker cannot claim or finalize the consumed state either.
+        with pytest.raises(OIDCError):
+            await second_store.claim_valid(_callback(values))
+
+
+@pytest.mark.asyncio
+async def test_finalize_with_a_released_claim_fails_without_consuming(
+    database_url: str, sessions: async_sessionmaker[AsyncSession], call_id: UUID
+) -> None:
+    values = _material(call_id)
+    async with sessions() as session:
+        store = OIDCStateStore(session)
+        await store.create(_record(values))
+        claim = await store.claim_valid(_callback(values))
+        await store.release(claim)
+        with pytest.raises(OIDCError):
+            await store.finalize(claim, _identity())
+        row = await _stored_row(session, values["state_hash"])
+    assert row is not None and row.consumed_at is None
+
+
+@pytest.mark.asyncio
+async def test_release_makes_provider_failure_retryable(
+    database_url: str, sessions: async_sessionmaker[AsyncSession], call_id: UUID
+) -> None:
+    values = _material(call_id)
+    async with sessions() as session:
+        store = OIDCStateStore(session)
+        await store.create(_record(values))
+        claim = await store.claim_valid(_callback(values))
+        await store.release(claim)
+
+        row = await _stored_row(session, values["state_hash"])
+        assert row is not None
+        assert row.claim_token_hash is None
+        assert row.claim_expires_at is None
+        assert row.consumed_at is None
+
+        # The same callback can be claimed again after the release.
+        retried = await store.claim_valid(_callback(values))
+        assert retried.claim_token != claim.claim_token
+
+
+@pytest.mark.asyncio
+async def test_release_is_idempotent_and_a_stale_release_clears_nothing(
+    database_url: str, sessions: async_sessionmaker[AsyncSession], call_id: UUID
+) -> None:
+    values = _material(call_id)
+    async with sessions() as first_session, sessions() as second_session:
+        first_store = OIDCStateStore(first_session)
+        second_store = OIDCStateStore(second_session)
+        await first_store.create(_record(values))
+        stale_claim = await first_store.claim_valid(_callback(values))
+        await first_store.release(stale_claim)
+        await first_store.release(stale_claim)  # idempotent
+
+        new_claim = await second_store.claim_valid(_callback(values))
+        # The interrupted worker's late release must not clear the new claim.
+        await first_store.release(stale_claim)
+        row = await _stored_row(first_session, values["state_hash"])
+        assert row is not None
+        assert row.claim_token_hash == digest_state(new_claim.claim_token)
+
+
+@pytest.mark.asyncio
+async def test_finalize_never_replaces_a_verified_identity(
+    database_url: str, sessions: async_sessionmaker[AsyncSession], call_id: UUID
+) -> None:
+    first = _material(call_id)
+    second = _material(call_id)
+    async with sessions() as session:
+        store = OIDCStateStore(session)
+        await store.create(_record(first))
+        claim = await store.claim_valid(_callback(first))
+        await store.finalize(claim, _identity("original-subject"))
+
+        # A second state for the same call (created before the identity landed) must not replace it.
+        await store.create(_record(second))
+        second_claim = await store.claim_valid(_callback(second))
+        with pytest.raises(IdentityAlreadyVerifiedError):
+            await store.finalize(second_claim, _identity("attacker-subject"))
+
+        row = await _stored_row(session, second["state_hash"])
+        assert row is not None and row.consumed_at is None
+        identities = (
+            await session.execute(
+                select(CallIdentity).where(CallIdentity.call_id == call_id)
+            )
+        ).all()
+    assert len(identities) == 1
+    assert identities[0][0].subject == "original-subject"
+
+
+@pytest.mark.asyncio
+async def test_store_errors_are_value_free(
+    database_url: str, sessions: async_sessionmaker[AsyncSession], call_id: UUID
+) -> None:
+    values = _material(call_id)
+    async with sessions() as session:
+        store = OIDCStateStore(session)
+        await store.create(_record(values))
+        claim = await store.claim_valid(_callback(values))
+        with pytest.raises(OIDCError) as excinfo:
+            await store.finalize(
+                OIDCStateClaim(
+                    claim_token="synthetic-forged-claim-token",
+                    call_id=call_id,
+                    nonce=cast(str, values["nonce"]),
+                    code_verifier=cast(str, values["code_verifier"]),
+                    redirect_uri=REDIRECT_URI,
+                ),
+                _identity(),
+            )
         message = str(excinfo.value)
         for secret in (
             values["state"],
             values["nonce"],
             values["code_verifier"],
-            "synthetic-authorization-code",
+            claim.claim_token,
+            "synthetic-forged-claim-token",
         ):
             assert str(secret) not in message
-
-        # The row is still unconsumed, so the valid callback still succeeds.
+        # The forged finalize consumed nothing.
         row = await _stored_row(session, values["state_hash"])
         assert row is not None and row.consumed_at is None
-        consumed = await store.consume_valid(_callback(values))
-    assert consumed.call_id == values["call_id"]
-
-
-@pytest.mark.asyncio
-async def test_an_expired_state_is_rejected_without_consuming_the_row(
-    database_url: str, sessions: async_sessionmaker[AsyncSession], call_id: UUID
-) -> None:
-    values = _material(call_id, expires_at=datetime.now(UTC) - timedelta(seconds=1))
-    async with sessions() as session:
-        store = OIDCStateStore(session)
-        await store.create(_record(values))
-        with pytest.raises(OIDCError):
-            await store.consume_valid(_callback(values))
-        row = await _stored_row(session, values["state_hash"])
-    assert row is not None and row.consumed_at is None
 
 
 @pytest.mark.parametrize(

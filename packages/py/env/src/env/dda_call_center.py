@@ -62,9 +62,15 @@ class Settings(BaseEnv):
     uaepass_client_id: str | None = None
     uaepass_authorization_endpoint: str | None = None
     uaepass_token_endpoint: str | None = None
+    uaepass_issuer: str | None = None
+    uaepass_jwks_endpoint: str | None = None
 
     @field_validator(
-        "oidc_redirect_uri", "uaepass_authorization_endpoint", "uaepass_token_endpoint"
+        "oidc_redirect_uri",
+        "uaepass_authorization_endpoint",
+        "uaepass_token_endpoint",
+        "uaepass_issuer",
+        "uaepass_jwks_endpoint",
     )
     @classmethod
     def _absolute_uris(cls, value: str | None) -> str | None:

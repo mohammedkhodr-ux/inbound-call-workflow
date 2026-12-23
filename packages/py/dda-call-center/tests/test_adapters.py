@@ -27,6 +27,8 @@ from dda_call_center.adapters.mocks import (
 from dda_call_center.models import (
     DeliveryResult,
     EmailMessage,
+    OIDCIdentityExpectation,
+    OIDCTokenResult,
     SmsMessage,
     Ticket,
     TicketCreate,
@@ -73,23 +75,74 @@ def test_network_guard_is_active() -> None:
 # --- UAEPASS gateway -------------------------------------------------------
 
 
-async def test_uaepass_mock_returns_configured_identity_and_records_request() -> None:
-    mock = MockUaePassGateway(identity=_identity())
+def _token() -> OIDCTokenResult:
+    return OIDCTokenResult(
+        id_token="synthetic-id-token", access_token="synthetic-access-token"
+    )
 
-    result = await mock.exchange_code("synthetic-code", "synthetic-verifier")
+
+def _expectation() -> OIDCIdentityExpectation:
+    return OIDCIdentityExpectation(
+        issuer="https://uaepass.synthetic.invalid",
+        audience="synthetic-uaepass-client-id",
+        nonce="synthetic-nonce",
+    )
+
+
+async def test_uaepass_mock_exchange_records_code_verifier_and_redirect_uri() -> None:
+    mock = MockUaePassGateway(identity=_identity(), token=_token())
+
+    result = await mock.exchange_code(
+        "synthetic-code",
+        "synthetic-verifier",
+        "https://dda.synthetic.invalid/auth/uaepass/callback",
+    )
+
+    assert result == _token()
+    assert mock.exchange_calls == [
+        (
+            "synthetic-code",
+            "synthetic-verifier",
+            "https://dda.synthetic.invalid/auth/uaepass/callback",
+        )
+    ]
+
+
+async def test_uaepass_mock_validate_identity_records_and_returns_configured_identity() -> (
+    None
+):
+    mock = MockUaePassGateway(identity=_identity(), token=_token())
+
+    result = await mock.validate_identity(_token(), _expectation())
 
     assert result == _identity()
-    assert mock.exchange_calls == [("synthetic-code", "synthetic-verifier")]
+    assert mock.validate_calls == [(_token(), _expectation())]
 
 
-async def test_uaepass_mock_raises_injected_timeout_after_recording() -> None:
-    mock = MockUaePassGateway(identity=_identity())
+async def test_uaepass_mock_raises_injected_exchange_timeout_after_recording() -> None:
+    mock = MockUaePassGateway(identity=_identity(), token=_token())
     mock.error = GatewayTimeoutError("synthetic timeout")
 
     with pytest.raises(GatewayTimeoutError):
-        await mock.exchange_code("synthetic-code", "synthetic-verifier")
+        await mock.exchange_code(
+            "synthetic-code", "synthetic-verifier", "https://dda.synthetic.invalid/cb"
+        )
 
-    assert mock.exchange_calls == [("synthetic-code", "synthetic-verifier")]
+    assert mock.exchange_calls == [
+        ("synthetic-code", "synthetic-verifier", "https://dda.synthetic.invalid/cb")
+    ]
+
+
+async def test_uaepass_mock_raises_injected_validation_failure_after_recording() -> (
+    None
+):
+    mock = MockUaePassGateway(identity=_identity(), token=_token())
+    mock.validation_error = GatewayResponseError("synthetic invalid token")
+
+    with pytest.raises(GatewayResponseError):
+        await mock.validate_identity(_token(), _expectation())
+
+    assert mock.validate_calls == [(_token(), _expectation())]
 
 
 def test_uaepass_mock_satisfies_the_protocol() -> None:
@@ -99,7 +152,9 @@ def test_uaepass_mock_satisfies_the_protocol() -> None:
 # --- ServiceNow gateway ----------------------------------------------------
 
 
-async def test_servicenow_list_tickets_records_subject_and_returns_synthetic_tickets() -> None:
+async def test_servicenow_list_tickets_records_subject_and_returns_synthetic_tickets() -> (
+    None
+):
     mock = MockServiceNowGateway(tickets=[_ticket("INC0000001"), _ticket("INC0000002")])
 
     result = await mock.list_tickets("synthetic-uaepass-subject")
@@ -124,7 +179,9 @@ async def test_servicenow_get_ticket_with_unknown_id_raises() -> None:
         await mock.get_ticket("INC9999999")
 
 
-async def test_servicenow_create_ticket_records_request_and_returns_synthetic_ticket() -> None:
+async def test_servicenow_create_ticket_records_request_and_returns_synthetic_ticket() -> (
+    None
+):
     mock = MockServiceNowGateway()
     request = TicketCreate(
         caller_subject="synthetic-uaepass-subject",
@@ -167,13 +224,17 @@ async def test_servicenow_escalate_ticket_records_reason() -> None:
 async def test_servicenow_close_ticket_with_matching_expected_state_closes() -> None:
     mock = MockServiceNowGateway(tickets=[_ticket("INC0000001", state="open")])
 
-    closed = await mock.close_ticket("INC0000001", "caller confirmed resolution", "open")
+    closed = await mock.close_ticket(
+        "INC0000001", "caller confirmed resolution", "open"
+    )
 
     assert closed.state == "closed"
     assert mock.close_calls == [("INC0000001", "caller confirmed resolution", "open")]
 
 
-async def test_servicenow_close_ticket_with_stale_expected_state_raises_and_stays_open() -> None:
+async def test_servicenow_close_ticket_with_stale_expected_state_raises_and_stays_open() -> (
+    None
+):
     mock = MockServiceNowGateway(tickets=[_ticket("INC0000001", state="open")])
 
     with pytest.raises(GatewayError):
@@ -273,7 +334,10 @@ async def test_mistral_mock_returns_configured_transcript_and_records_session() 
 
     result = await mock.get_transcript("synthetic-session-id")
 
-    assert [turn.text for turn in result] == ["Synthetic greeting", "Synthetic question"]
+    assert [turn.text for turn in result] == [
+        "Synthetic greeting",
+        "Synthetic question",
+    ]
     assert mock.transcript_calls == ["synthetic-session-id"]
 
 

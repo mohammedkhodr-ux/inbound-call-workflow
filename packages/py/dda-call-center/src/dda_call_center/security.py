@@ -1,7 +1,12 @@
-"""Webhook and UAEPASS OIDC security primitives.
+"""Webhook HMAC and UAEPASS OIDC generation primitives.
 
-Secrets and callback credentials are excluded from model representations. Validation failures use
-one value-free error so callers cannot accidentally log states, nonces, codes, or PKCE verifiers.
+The browser callback carries only `code` and `state`; the PKCE verifier, nonce, and registered
+redirect URI stay server-side and are persisted through `OIDCStateRecord`. Task 3's in-process
+`validate_oidc_callback` consumption path is superseded by the shared store's atomic
+claim/finalize/release (`dda_call_center.services.oidc_state_store`), so no second callback path
+exists here. Secrets and callback credentials are excluded from model representations, and
+validation failures use one value-free error so callers cannot log states, nonces, codes, or
+PKCE verifiers.
 """
 
 import base64
@@ -9,27 +14,36 @@ import hashlib
 import hmac
 import secrets
 from datetime import UTC, datetime, timedelta
-from threading import Lock
-from typing import NoReturn
 from uuid import UUID
 
 from dda_call_center.models import DTO
-from pydantic import Field, PrivateAttr
+from pydantic import ConfigDict, Field
 
-OIDC_REDIRECT_URI = "/auth/uaepass/callback"
 _OIDC_STATE_TTL = timedelta(minutes=5)
 
 
 class OIDCError(ValueError):
-    """The OIDC callback is invalid, expired, or replayed."""
+    """The OIDC callback is invalid, expired, claimed by another worker, or replayed."""
+
+
+class OIDCCallback(DTO):
+    """The browser callback: only the authorization code and the state.
+
+    Extra fields are forbidden, not ignored: a browser-supplied nonce, PKCE verifier, or redirect
+    URI is invalid input, because all three stay server-side.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    code: str = Field(min_length=1, repr=False)
+    state: str = Field(min_length=1, repr=False)
 
 
 class OIDCState(DTO):
-    """Server-side state for one authorization attempt.
+    """Server-side generation material for one authorization attempt.
 
-    The caller persists and passes the same instance to callback validation. Its private consumption
-    guard makes validation atomic within the process; a distributed deployment must persist that
-    guard with the rest of the state in the authentication service.
+    The service persists these values through `OIDCStateRecord`; consumption lives in the shared
+    store, not in this object.
     """
 
     call_id: UUID
@@ -37,35 +51,11 @@ class OIDCState(DTO):
     nonce: str = Field(min_length=1, repr=False)
     code_verifier: str = Field(min_length=43, max_length=128, repr=False)
     code_challenge: str = Field(min_length=43, max_length=43, repr=False)
-    redirect_uri: str = Field(default=OIDC_REDIRECT_URI, min_length=1)
     expires_at: datetime
-    _consumed: bool = PrivateAttr(default=False)
-    _consume_lock: Lock = PrivateAttr(default_factory=Lock)
-
-
-class OIDCCallback(DTO):
-    """Validated callback values, including the ID-token nonce and stored PKCE verifier."""
-
-    code: str = Field(min_length=1, repr=False)
-    state: str = Field(min_length=1, repr=False)
-    nonce: str = Field(min_length=1, repr=False)
-    code_verifier: str = Field(min_length=43, max_length=128, repr=False)
-    redirect_uri: str = Field(min_length=1)
 
 
 def _now() -> datetime:
     return datetime.now(UTC)
-
-
-def _secure_equal(left: str, right: str) -> bool:
-    return hmac.compare_digest(
-        left.encode("utf-8", "surrogatepass"),
-        right.encode("utf-8", "surrogatepass"),
-    )
-
-
-def _reject_oidc_callback() -> NoReturn:
-    raise OIDCError("OIDC callback validation failed") from None
 
 
 def verify_hmac_sha256(raw_body: bytes, secret: str, header: str) -> bool:
@@ -97,9 +87,7 @@ def create_oidc_state(call_id: UUID) -> OIDCState:
 
     code_verifier = secrets.token_urlsafe(64)
     code_challenge = (
-        base64.urlsafe_b64encode(
-            hashlib.sha256(code_verifier.encode("ascii")).digest()
-        )
+        base64.urlsafe_b64encode(hashlib.sha256(code_verifier.encode("ascii")).digest())
         .rstrip(b"=")
         .decode("ascii")
     )
@@ -111,36 +99,3 @@ def create_oidc_state(call_id: UUID) -> OIDCState:
         code_challenge=code_challenge,
         expires_at=_now() + _OIDC_STATE_TTL,
     )
-
-
-def validate_oidc_callback(callback: OIDCCallback, stored: OIDCState) -> None:
-    """Validate state, nonce, PKCE, redirect URI, and expiry, then consume the state.
-
-    The consumption check and mark share one lock. Failed validations do not consume an otherwise
-    valid state; every successful state can be used only once. All failures are value-free.
-    """
-
-    with stored._consume_lock:
-        if stored._consumed or stored.expires_at.tzinfo is None:
-            _reject_oidc_callback()
-        if _now() >= stored.expires_at.astimezone(UTC):
-            _reject_oidc_callback()
-        expected_challenge = (
-            base64.urlsafe_b64encode(
-                hashlib.sha256(
-                    callback.code_verifier.encode("utf-8", "surrogatepass")
-                ).digest()
-            )
-            .rstrip(b"=")
-            .decode("ascii")
-        )
-        checks = (
-            _secure_equal(callback.state, stored.state),
-            _secure_equal(callback.nonce, stored.nonce),
-            _secure_equal(callback.code_verifier, stored.code_verifier),
-            _secure_equal(expected_challenge, stored.code_challenge),
-            _secure_equal(callback.redirect_uri, stored.redirect_uri),
-        )
-        if not all(checks):
-            _reject_oidc_callback()
-        object.__setattr__(stored, "_consumed", True)

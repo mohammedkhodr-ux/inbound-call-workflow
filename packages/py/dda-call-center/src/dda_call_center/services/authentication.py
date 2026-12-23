@@ -1,27 +1,38 @@
-"""UAEPASS authentication service (plan task 5).
+"""UAEPASS authentication service (plan task 5, hardened).
 
-`begin_uaepass(call_id)` creates a short-lived OIDC state record in the shared store and returns
-the single-use authorization link the caller receives by SMS. `complete_uaepass(callback)` consumes
-the shared row through `OIDCStateStore.consume_valid` — which validates state, nonce, PKCE, the
-absolute redirect URI and expiry, and allows exactly one success across workers — then exchanges
-the authorization code with the stored verifier and only then persists the verified identity.
+`begin_uaepass(call_id)` persists a short-lived state record in the shared store and returns the
+single-use authorization link the caller receives by SMS. One active state is allowed per call, and
+a new flow is refused when the call already has a verified identity.
+
+`complete_uaepass(callback)` accepts only `code` and `state` from the browser. It atomically claims
+the stored row, exchanges the code outside any database transaction with the stored PKCE verifier
+and registered redirect URI, validates the ID token (signature, issuer, audience, expiry, stored
+nonce) through the gateway, and only then finalizes: consumption plus identity insertion in one
+transaction. Any provider, validation, or finalization failure releases the claim so the same
+callback remains retryable; claim expiry recovers interrupted workers.
 
 An absolute registered `OIDC_REDIRECT_URI` is required: an unset or relative value blocks the flow
 instead of falling back to a relative default. The ANI never participates in authentication.
 """
 
-from datetime import UTC, datetime
-from uuid import UUID
+from datetime import datetime
 from urllib.parse import urlencode
+from uuid import UUID
 
 from db import metadata
 from db.models.dda_call_center import CallIdentity
 from dda_call_center.adapters.base import UaePassGateway
-from dda_call_center.models import DTO, VerifiedIdentity
+from dda_call_center.models import (
+    DTO,
+    OIDCIdentityExpectation,
+    OIDCStateRecord,
+    VerifiedIdentity,
+)
 from dda_call_center.security import OIDCCallback, create_oidc_state
 from dda_call_center.services.oidc_state_store import (
-    OIDCStateRecord,
+    IdentityAlreadyVerifiedError,
     OIDCStateStore,
+    OIDCStateStoreError,
     digest_state,
 )
 from env.dda_call_center import Settings, require_absolute_uri
@@ -38,7 +49,7 @@ class AuthConfigurationError(RuntimeError):
 
 
 class AuthStorageError(RuntimeError):
-    """Persisting the verified identity failed; the message carries no credential material."""
+    """A service-level persistence check failed; the message carries no credential material."""
 
 
 class AuthLink(DTO):
@@ -77,6 +88,20 @@ class AuthenticationService:
                 "UAEPASS authentication is not configured"
             ) from None
 
+        # A new authentication flow cannot replace an already verified identity.
+        identity_columns = metadata.tables["call_identities"].c
+        try:
+            result = await self._session.execute(
+                select(CallIdentity).where(identity_columns.call_id == call_id)
+            )
+        except SQLAlchemyError:
+            await self._session.rollback()
+            raise AuthStorageError("identity storage failed") from None
+        if result.scalar_one_or_none() is not None:
+            raise IdentityAlreadyVerifiedError(
+                "the call already has a verified identity"
+            )
+
         state = create_oidc_state(call_id)
         await self._states.create(
             OIDCStateRecord(
@@ -107,51 +132,41 @@ class AuthenticationService:
         )
 
     async def complete_uaepass(self, callback: OIDCCallback) -> VerifiedIdentity:
-        """Consume the shared state row, exchange the code, then persist the verified identity.
+        """Claim the state, exchange and validate outside the DB transaction, then finalize.
 
-        The exchange uses the verifier from the consumed record, never a caller-supplied value.
-        Identity is persisted only after the exchange succeeds; a failed exchange leaves no
-        identity behind.
+        The exchange uses the stored verifier and redirect URI from the claim, never
+        browser-supplied values. Any failure between claim and finalize releases the claim so the
+        same callback stays retryable; a failed release still leaves claim expiry to recover the
+        row.
         """
 
-        record = await self._states.consume_valid(callback)
-        identity = await self._uaepass.exchange_code(
-            callback.code, record.code_verifier
-        )
-        authenticated_at = datetime.now(UTC)
-        await self._persist_identity(record.call_id, identity, authenticated_at)
-        return identity.model_copy(update={"authenticated_at": authenticated_at})
-
-    async def _persist_identity(
-        self, call_id: UUID, identity: VerifiedIdentity, authenticated_at: datetime
-    ) -> None:
-        # Column expressions come from the metadata table, not the model class: without the
-        # SQLAlchemy mypy plugin a model attribute compares as its Python type, not a column.
-        columns = metadata.tables["call_identities"].c
+        issuer = self._settings.uaepass_issuer
+        audience = self._settings.uaepass_client_id
+        if issuer is None or audience is None:
+            raise AuthConfigurationError("UAEPASS authentication is not configured")
         try:
-            result = await self._session.execute(
-                select(CallIdentity).where(columns.call_id == call_id)
+            require_absolute_uri(issuer)
+        except ValueError:
+            raise AuthConfigurationError(
+                "UAEPASS authentication is not configured"
+            ) from None
+
+        claim = await self._states.claim_valid(callback)
+        try:
+            token = await self._uaepass.exchange_code(
+                callback.code, claim.code_verifier, claim.redirect_uri
             )
-            row: CallIdentity | None = result.scalar_one_or_none()
-            if row is None:
-                self._session.add(
-                    CallIdentity(
-                        call_id=call_id,
-                        subject=identity.subject,
-                        full_name=identity.full_name,
-                        email=identity.email,
-                        phone_number=identity.phone_number,
-                        authenticated_at=authenticated_at,
-                    )
-                )
-            else:
-                # A second valid link for the same call refreshes the verified profile.
-                row.subject = identity.subject
-                row.full_name = identity.full_name
-                row.email = identity.email
-                row.phone_number = identity.phone_number
-                row.authenticated_at = authenticated_at
-            await self._session.commit()
-        except SQLAlchemyError:
-            await self._session.rollback()
-            raise AuthStorageError("identity storage failed") from None
+            identity = await self._uaepass.validate_identity(
+                token,
+                OIDCIdentityExpectation(
+                    issuer=issuer, audience=audience, nonce=claim.nonce
+                ),
+            )
+            return await self._states.finalize(claim, identity)
+        except Exception:
+            try:
+                await self._states.release(claim)
+            except OIDCStateStoreError:
+                # The claim expiry still recovers the row for a later retry.
+                pass
+            raise

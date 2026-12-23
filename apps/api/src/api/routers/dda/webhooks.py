@@ -1,8 +1,10 @@
-"""`POST /webhooks/genesys`: signed Genesys call-event intake (plan task 5).
+"""`POST /webhooks/genesys`: signed Genesys call-event intake (plan task 5, hardened).
 
-The route verifies the raw-body HMAC before anything else, records a value-free security event on
-rejection, creates (or returns) the backend call, and texts the single-use UAEPASS link to the
-event's ANI. The ANI only addresses the SMS: on its own it never authenticates the caller. The SMS
+The route verifies the raw-body HMAC before anything else and records a value-free security event
+on rejection. It then creates or returns the backend call and atomically records the provider/event
+DEDUPLICATION record BEFORE any authentication or SMS side effect: sequential and concurrent
+retries of the same signed event are acknowledged without creating additional OIDC states or SMS
+deliveries. The ANI only addresses the SMS: on its own it never authenticates the caller. The SMS
 gateway and the UAEPASS gateway are read from `app.state` so tests inject the Task 4 mocks; a
 missing gateway answers 503 rather than reaching a real external system.
 """
@@ -26,14 +28,23 @@ from dda_call_center.repositories import CallRepository
 from dda_call_center.services.authentication import (
     AuthConfigurationError,
     AuthenticationService,
+    AuthStorageError,
+    IdentityAlreadyVerifiedError,
 )
 from dda_call_center.services.calls import CallService
+from dda_call_center.services.oidc_state_store import (
+    OIDCStateExistsError,
+    OIDCStateStoreError,
+)
 from env.dda_call_center import Settings
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
+
+_GENESYS_PROVIDER = "genesys"
+_CALL_INBOUND_EVENT = "call_inbound"
 
 
 def _settings(request: Request) -> Settings:
@@ -63,7 +74,7 @@ async def _record_rejected_signature(session: AsyncSession, raw_body: bytes) -> 
     try:
         await CallRepository(session).record_webhook(
             WebhookEventCreate(
-                provider="genesys",
+                provider=_GENESYS_PROVIDER,
                 event="invalid_signature",
                 event_id=f"sha256:{digest}",
                 payload_hash=digest,
@@ -77,7 +88,7 @@ async def _record_rejected_signature(session: AsyncSession, raw_body: bytes) -> 
 @router.post(
     "/genesys",
     operation_id="dda_genesys_webhook",
-    summary="Verify a signed Genesys call event, start the call, and text the auth link",
+    summary="Verify a signed Genesys call event, deduplicate it, and start the call",
 )
 async def genesys_webhook(
     request: Request,
@@ -105,12 +116,39 @@ async def genesys_webhook(
         ) from None
 
     call = await CallService(session).start_call(event)
+
+    # Atomic deduplication BEFORE any authentication or SMS side effect: the insert wins exactly
+    # once per provider/event, so sequential and concurrent retries repeat nothing.
+    first_delivery = await CallRepository(session).record_webhook(
+        WebhookEventCreate(
+            provider=_GENESYS_PROVIDER,
+            event=_CALL_INBOUND_EVENT,
+            event_id=event.conversation_id,
+            payload_hash=hashlib.sha256(raw_body).hexdigest(),
+        )
+    )
+    if not first_delivery:
+        # Duplicate delivery: acknowledge without repeating side effects.
+        return call
+
     try:
         link = await AuthenticationService(
             session, settings=settings, uaepass=_uaepass_gateway(request)
         ).begin_uaepass(call.id)
+    except IdentityAlreadyVerifiedError:
+        raise HTTPException(
+            status_code=409, detail="the call already has a verified identity"
+        ) from None
+    except OIDCStateExistsError:
+        raise HTTPException(
+            status_code=409, detail="an active authentication link already exists"
+        ) from None
     except AuthConfigurationError as error:
         raise HTTPException(status_code=503, detail=str(error)) from None
+    except (AuthStorageError, OIDCStateStoreError):
+        raise HTTPException(
+            status_code=500, detail="authentication storage failed"
+        ) from None
 
     try:
         await _notification_gateway(request).send_sms(
