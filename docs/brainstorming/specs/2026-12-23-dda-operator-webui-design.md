@@ -97,18 +97,18 @@ flowchart TB
 
 | Component | Responsibility |
 |---|---|
-| `apps/web` | React + TypeScript + Vite frontend, bilingual rendering, queue and detail views, accessible operator interactions. |
+| `apps/web` | `mistralai-capabilities/frontend/tanstack-start` 0.1.102 frontend using React, TypeScript, TanStack Query, and Tailwind, with bilingual rendering, queue and detail views, and accessible operator interactions. |
 | FastAPI operator routes | Same-origin `/operator/api/*` endpoints, session and role validation, CSRF checks, explicit response DTOs. |
 | Operator read models | Query existing call, wrap-up, ticket-action, notification, and survey records without exposing internal credentials. |
 | `operator_audit_events` | Append-only record of contact reveals and operator ticket actions. |
 | Operator ticket service | Validate reason and role, persist pending action and audit intent, invoke the gateway with a stable idempotency key, and persist the result. |
 | ServiceNow gateway | Existing injectable boundary; the synthetic demo uses the in-memory mock. |
 
-FastAPI serves the built frontend and operator API from one origin. The browser never calls the voice-agent Call API directly.
+The supported Mistral Apps web module and local gateway serve the frontend, while FastAPI provides `/operator/api/*` through the same gateway origin. This approved amendment replaces the initial custom Vite and FastAPI-static-serving approach and follows the repository requirement to use installed capabilities rather than hand-assemble their wiring. The browser never calls the voice-agent Call API directly.
 
 ## 4. Frontend design
 
-The frontend uses React, TypeScript, and Vite. FastAPI serves the production build as static assets. The prototype has two routes:
+The frontend uses the `mistralai-capabilities/frontend/tanstack-start` 0.1.102 capability with React, TypeScript, TanStack Query, and Tailwind. The Mistral Apps web module and local gateway serve the application, and the auto-activated FastAPI integration supplies the typed API client and runtime base-URL configuration. The prototype has two routes:
 
 - `/operator/calls`: queue, filters, and review state.
 - `/operator/calls/{call_id}`: detail, contact reveal, delivery timeline, and ticket actions.
@@ -224,7 +224,7 @@ The application exposes insert and read operations only for audit events. Audit 
 
 ## 10. Tools and custom code
 
-The prototype reuses the existing Mistral Apps FastAPI backend, Postgres persistence, domain models, and injectable ServiceNow gateway. React, TypeScript, and Vite provide the new frontend. No additional LLM or model is needed.
+The prototype reuses the existing Mistral Apps FastAPI backend, Postgres persistence, domain models, and injectable ServiceNow gateway. The TanStack Start capability provides React, TypeScript, TanStack Query, and Tailwind for the new frontend, with the FastAPI integration auto-activating. No additional LLM or model is needed.
 
 Approximately 70% of the prototype is new frontend and operator API code. Approximately 30% reuses existing persistence, security, and adapter boundaries. These are planning estimates, not measured results.
 
@@ -240,7 +240,7 @@ Approximately 70% of the prototype is new frontend and operator API code. Approx
 
 Implementation occurs on `vibe/dda-operator-webui-c9bf98`, based on the approved call-center HEAD. A separate draft PR will target `vibe/dda-call-center-c9bf98`, making the dependency explicit. Draft PR #3 remains untouched.
 
-Local verification uses loopback-only services and synthetic data. No public listener, tunnel, real credentials, deployment, or production cutover is approved.
+Local verification uses the Mistral local gateway and backing services with loopback-only listeners and synthetic data. No public listener, tunnel, real credentials, deployment, or production cutover is approved.
 
 ## 13. Outstanding decisions
 
