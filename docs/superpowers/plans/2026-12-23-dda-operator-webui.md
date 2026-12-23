@@ -145,6 +145,7 @@
 **Files:**
 - Create: `apps/web/src/operator/i18n.tsx`, `session.ts`, `api.ts`, `components/operator-shell.tsx`, `components/synthetic-banner.tsx`.
 - Create: `apps/web/src/routes/_operator.tsx`, `apps/web/src/routes/operator/sign-in.tsx`.
+- Create (reviewer-requested audit): `apps/web/src/routes/_operator/operator/index.tsx` (Task 6 session-entry redirect; code unchanged in Task 7).
 - Modify: `apps/web/src/routes/index.tsx` to redirect `/` to `/operator/calls`.
 - Test: colocated `*.test.ts` and `*.test.tsx` files beside those modules.
 
@@ -169,10 +170,10 @@
 - Consumes: Task 4 `CallQueueFilter` and `CallQueueItem`, Task 6 `operatorFetch` and i18n.
 - Produces: `callQueueQuery(filter)` with key `["operator", "calls", filter]` and the `/operator/calls` page.
 
-- [ ] Write tests for filter query keys, row rendering, detail links, loading/empty/error states, and Arabic direction; expect FAIL before implementation.
-- [ ] Implement review, language, and disposition filters using TanStack Query and the generated API types. Render only the approved queue fields and link each row with typed `$callId` params.
-- [ ] Run route generation, web tests, TypeScript, and `web:check`; expect PASS.
-- [ ] Commit `feat: add operator call queue`.
+- [x] Write tests for filter query keys, row rendering, detail links, loading/empty/error states, and Arabic direction; expect FAIL before implementation.
+- [x] Implement review, language, and disposition filters using TanStack Query and the generated API types. Render only the approved queue fields and link each row with typed `$callId` params.
+- [x] Run route generation, web tests, TypeScript, and `web:check`; expect PASS.
+- [x] Commit `feat: add operator call queue`.
 
 ## Task 8: Add call detail and audited contact reveal
 
