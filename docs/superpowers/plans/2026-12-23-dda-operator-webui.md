@@ -239,7 +239,7 @@ average 1.000. Web Docker build: NOT RUN (approved prototype amendment; `dockerd
 
 ## Final Review and Delivery
 
-- [ ] Run a fresh whole-branch reviewer against the amended spec and this plan; fix findings with focused commits and independent re-review.
-- [ ] Inspect `git status`, the complete diff, generated files, and staged paths for secrets or unrelated changes.
-- [ ] Push `vibe/dda-operator-webui-c9bf98` and update draft PR #4 with exact verification results and the web Docker NOT RUN limitation.
+- [x] Run a fresh whole-branch reviewer against the amended spec and this plan; fix findings with focused commits and independent re-review.
+- [x] Inspect `git status`, the complete diff, generated files, and staged paths for secrets or unrelated changes.
+- [x] Push `vibe/dda-operator-webui-c9bf98` and update draft PR #4 with exact verification results and the web Docker NOT RUN limitation.
 - [ ] Do not deploy, expose a public listener, use real credentials or citizen data, or start a production pilot without separate explicit approval.
