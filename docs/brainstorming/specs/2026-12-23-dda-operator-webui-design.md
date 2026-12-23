@@ -123,8 +123,8 @@ All routes except `POST /api/operator/session` require a valid operator session 
 
 | Method and path | Purpose | Required input |
 |---|---|---|
-| `POST /api/operator/session` | Create a synthetic demo operator session. | Synthetic demo operator identity only. |
-| `DELETE /api/operator/session` | End the operator session. | None. |
+| `POST /api/operator/session` | Create a synthetic demo operator session and hashed server-side record. | Synthetic demo operator identity only. |
+| `DELETE /api/operator/session` | Revoke the server-side operator session and clear the cookie. | None. |
 | `GET /api/operator/calls` | List and filter the post-call queue. | Optional review, language, and disposition filters. |
 | `GET /api/operator/calls/{call_id}` | Read call-review context without full contact details. | Call ID. |
 | `POST /api/operator/calls/{call_id}/contact-reveal` | Return full synthetic contact details and append an audit event. | Call ID. |
@@ -172,7 +172,24 @@ Full name, email, and phone number appear only in the contact-reveal response. B
 
 ## 6. Data and audit model
 
-Existing Postgres tables remain the source for calls, identities, wrap-up results, ticket actions, notifications, and survey responses. The prototype adds one table:
+Existing Postgres tables remain the source for calls, identities, wrap-up results, ticket actions, notifications, and survey responses. The prototype adds two tables.
+
+### Operator sessions
+
+| Field | Purpose |
+|---|---|
+| `id` | Session UUID. |
+| `operator_id` | Synthetic operator identity. |
+| `role` | Operator role checked on every secured route. |
+| `session_token_hash` | SHA-256 hash of the random cookie token; unique, never the raw token. |
+| `csrf_secret_hash` | SHA-256 hash of the random CSRF secret; never the raw secret. |
+| `expires_at` | Session expiry timestamp. |
+| `created_at` | Session creation time. |
+| `revoked_at` | Revocation time, null while active. |
+
+Sign-in creates a session record and returns the raw random token only in the HTTP-only cookie. Sign-out sets `revoked_at`. Every secured endpoint requires an unexpired, unrevoked record and validates the CSRF secret for mutations.
+
+### Audit events
 
 | Field | Purpose |
 |---|---|
@@ -193,7 +210,7 @@ The application exposes insert and read operations only for audit events. Audit 
 
 - A visible **Synthetic demo** banner appears throughout the UI.
 - Operators must sign in, including in the demo. Every operator endpoint validates the session and role on the server.
-- Sessions use an HTTP-only, same-site cookie with expiry. Mutating requests require CSRF protection.
+- Sessions use an HTTP-only, same-site cookie with expiry and a hashed server-side record. Sign-out revokes that record, and every secured endpoint checks expiry and revocation. Mutating requests require CSRF protection.
 - Initial queue and detail responses contain no full contact details. Contact reveal is a separate audited endpoint.
 - Work notes and escalation require operator identity and a non-empty reason. Audit and pending-action records are created before the provider write.
 - Stable idempotency keys prevent duplicate ticket writes on retry. Uncertain outcomes remain visible for review.
