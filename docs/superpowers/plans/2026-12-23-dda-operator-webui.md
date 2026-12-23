@@ -16,7 +16,7 @@
 
 - Use `mistralai-capabilities/frontend/tanstack-start` 0.1.102 and its auto-activated FastAPI integration; do not hand-build the scaffold or edit `src/routeTree.gen.ts`.
 - Use `bun run install-all` and `bash tools/uv.sh`; keep Bun pinned at 1.4.4. Do not use bare `bun install` or `uv sync`.
-- Synthetic data and injectable mocks only. Listeners and Postgres are loopback-only. No public listener, tunnel, real credentials, real citizen data, deployment, or production cutover.
+- Synthetic data and injectable mocks only. Every process started for local verification, including Postgres and the Mistral gateway, uses loopback-only listeners. Capability-generated deployment defaults are not executed in this sandbox. No public listener, tunnel, real credentials, real citizen data, deployment, or production cutover.
 - `operator_demo_enabled` defaults to `False`; the only sign-in identity is `synthetic-operator` with role `operator`, and only when explicitly enabled for the demo.
 - Raw session and CSRF tokens are never persisted or logged and are exposed to the browser only in their cookies. Postgres stores SHA-256 hashes. Every secured route checks session expiry, revocation, and role; mutations check CSRF.
 - Initial queue and detail payloads contain no full contact details, identity subject, OIDC/PKCE material, context tokens, call-session IDs, webhook secrets, or provider credentials.
