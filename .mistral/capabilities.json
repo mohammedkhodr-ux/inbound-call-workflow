@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 4,
+  "requested": [
+    "mistralai-capabilities/backend/fastapi",
+    "mistralai-capabilities/backend/workflows",
+    "mistralai-capabilities/database/postgres",
+    "mistralai-capabilities/deployment/apps",
+    "org-3fbdc95a16ce4532b77fe8836f047a29/tooling/testing"
+  ],
+  "installed": [
+    {
+      "capability": "mistralai-capabilities/backend/cli",
+      "version": "0.1.102"
+    },
+    {
+      "capability": "mistralai-capabilities/backend/fastapi",
+      "version": "0.1.102"
+    },
+    {
+      "capability": "mistralai-capabilities/backend/workflows",
+      "version": "0.1.102"
+    },
+    {
+      "capability": "mistralai-capabilities/base/core",
+      "version": "0.1.102"
+    },
+    {
+      "capability": "mistralai-capabilities/database/postgres",
+      "version": "0.1.102"
+    },
+    {
+      "capability": "mistralai-capabilities/deployment/apps",
+      "version": "0.1.102"
+    },
+    {
+      "capability": "mistralai-capabilities/deployment/apps-fastapi",
+      "version": "0.1.102"
+    },
+    {
+      "capability": "mistralai-capabilities/feature/fastapi-postgres",
+      "version": "0.1.102"
+    },
+    {
+      "capability": "mistralai-capabilities/feature/fastapi-workflows",
+      "version": "0.1.102"
+    },
+    {
+      "capability": "org-3fbdc95a16ce4532b77fe8836f047a29/tooling/testing",
+      "version": "0.1.102",
+      "archive": {
+        "sha256": "94beb9162335e2ec7502916c55d4c5ca92cfb05c0049888a9cf9183125c1cd7b"
+      }
+    }
+  ]
+}

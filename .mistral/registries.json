@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 4,
+  "registries": [
+    {
+      "id": "mistralai-capabilities",
+      "acquisition": {
+        "type": "url",
+        "url": "https://registry.npmjs.org/",
+        "npmPackage": "@mistralai-capabilities/registry",
+        "version": "0.1.102"
+      }
+    },
+    {
+      "id": "org-3fbdc95a16ce4532b77fe8836f047a29",
+      "acquisition": {
+        "type": "managed",
+        "url": "https://api.mistral.ai",
+        "namespace": "org-3fbdc95a16ce4532b77fe8836f047a29",
+        "organizationId": "3fbdc95a-16ce-4532-b77f-e8836f047a29"
+      }
+    }
+  ]
+}

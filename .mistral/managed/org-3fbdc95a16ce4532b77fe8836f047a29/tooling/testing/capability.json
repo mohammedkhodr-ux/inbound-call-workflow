@@ -1,0 +1,22 @@
+{
+  "id": "testing",
+  "version": "0.1.102",
+  "title": "Testing",
+  "description": "Pytest-based test infrastructure with async, coverage, and contract testing tailored to the generated app.",
+  "kind": "tooling",
+  "default": true,
+  "categories": [
+    "solutions"
+  ],
+  "dependencies": [
+    "mistralai-capabilities/base/core"
+  ],
+  "packages": [
+    "ts"
+  ],
+  "envVars": {},
+  "metadata": {
+    "weight": 61,
+    "tsZone": false
+  }
+}

@@ -1,0 +1,511 @@
+openapi: 3.1.0
+info:
+  title: DDA Call API
+  version: 1.0.0
+  description: Allowlisted server-side operations for the DDA voice agent.
+paths:
+  /call-api/get_call_context:
+    post:
+      tags:
+      - call-api
+      summary: Exchange a single-use token for minimum authorized call context
+      description: Consumes the context token exactly once and returns a short-lived
+        call session.
+      operationId: get_call_context
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContextExchangeInput'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CallContext'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /call-api/list_caller_tickets:
+    get:
+      tags:
+      - call-api
+      summary: List tickets scoped to the verified caller
+      description: Revalidates the call session and uses only the backend-verified
+        identity.
+      operationId: list_caller_tickets
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/Ticket'
+                type: array
+                title: Response List Caller Tickets
+      security:
+      - HTTPBearer: []
+  /call-api/get_ticket_details/{ticket_id}:
+    get:
+      tags:
+      - call-api
+      summary: Get details for a ticket owned by the verified caller
+      description: Checks verified-subject ticket scope before fetching ticket details.
+      operationId: get_ticket_details
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: ticket_id
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 255
+          title: Ticket Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /call-api/create_ticket:
+    post:
+      tags:
+      - call-api
+      summary: Create a ticket for the verified caller
+      description: Derives caller identity from the backend; caller-supplied identity
+        is forbidden.
+      operationId: create_ticket
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTicketInput'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /call-api/update_ticket/{ticket_id}:
+    patch:
+      tags:
+      - call-api
+      summary: Update an owned ticket without changing its state
+      description: Checks ticket ownership and excludes state changes, including ticket
+        closure.
+      operationId: update_ticket
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: ticket_id
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 255
+          title: Ticket Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTicketInput'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /call-api/escalate_ticket/{ticket_id}:
+    post:
+      tags:
+      - call-api
+      summary: Escalate an owned ticket for human handling
+      description: Revalidates session scope and verified-subject ticket ownership
+        before escalation.
+      operationId: escalate_ticket
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: ticket_id
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 255
+          title: Ticket Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EscalateTicketInput'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /call-api/record_closure_response/{ticket_id}:
+    post:
+      tags:
+      - call-api
+      summary: Record the caller's exact closure response without closing the ticket
+      description: Stores untrusted question and answer text as data; post-call consent
+        verification remains separate.
+      operationId: record_closure_response
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: ticket_id
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 255
+          title: Ticket Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClosureResponseInput'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClosureResponseRecord'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /call-api/transfer_call:
+    post:
+      tags:
+      - call-api
+      summary: Transition an authorized active call to transferred
+      description: Requires the transfer_call scope and an active backend call state.
+      operationId: transfer_call
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CallStateResponse'
+      security:
+      - HTTPBearer: []
+  /call-api/hang_up:
+    post:
+      tags:
+      - call-api
+      summary: Transition an authorized active call to ended
+      description: Requires the hang_up scope and an active backend call state.
+      operationId: hang_up
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CallStateResponse'
+      security:
+      - HTTPBearer: []
+components:
+  schemas:
+    CallAction:
+      type: string
+      enum:
+      - list_caller_tickets
+      - get_ticket_details
+      - create_ticket
+      - update_ticket
+      - escalate_ticket
+      - record_closure_response
+      - transfer_call
+      - hang_up
+      title: CallAction
+      description: The complete set of actions that may be authorized by a call session.
+    CallContext:
+      properties:
+        call_session_id:
+          type: string
+          minLength: 1
+          title: Call Session Id
+        identity:
+          $ref: '#/components/schemas/ContextIdentity'
+        language:
+          type: string
+          minLength: 1
+          title: Language
+        tickets:
+          items:
+            $ref: '#/components/schemas/Ticket'
+          type: array
+          title: Tickets
+        sentiment:
+          anyOf:
+          - type: string
+            minLength: 1
+          - type: 'null'
+          title: Sentiment
+        allowed_actions:
+          items:
+            $ref: '#/components/schemas/CallAction'
+          type: array
+          title: Allowed Actions
+      type: object
+      required:
+      - call_session_id
+      - identity
+      - language
+      - tickets
+      - allowed_actions
+      title: CallContext
+      description: Minimum authorized context returned once by ``get_call_context``.
+    CallStateResponse:
+      properties:
+        state:
+          type: string
+          enum:
+          - transferred
+          - ended
+          title: State
+      type: object
+      required:
+      - state
+      title: CallStateResponse
+    ClosureResponseInput:
+      properties:
+        question:
+          type: string
+          minLength: 1
+          title: Question
+        answer:
+          type: string
+          minLength: 1
+          title: Answer
+      additionalProperties: false
+      type: object
+      required:
+      - question
+      - answer
+      title: ClosureResponseInput
+    ClosureResponseRecord:
+      properties:
+        ticket_id:
+          type: string
+          minLength: 1
+          title: Ticket Id
+        response_recorded:
+          type: boolean
+          const: true
+          title: Response Recorded
+      type: object
+      required:
+      - ticket_id
+      - response_recorded
+      title: ClosureResponseRecord
+    ContextExchangeInput:
+      properties:
+        token:
+          type: string
+          minLength: 1
+          title: Token
+      additionalProperties: false
+      type: object
+      required:
+      - token
+      title: ContextExchangeInput
+    ContextIdentity:
+      properties:
+        subject:
+          type: string
+          minLength: 1
+          title: Subject
+        full_name:
+          anyOf:
+          - type: string
+            minLength: 1
+          - type: 'null'
+          title: Full Name
+      type: object
+      required:
+      - subject
+      title: ContextIdentity
+      description: The minimum verified identity exposed to the voice agent.
+    CreateTicketInput:
+      properties:
+        subject:
+          type: string
+          minLength: 1
+          title: Subject
+        description:
+          type: string
+          title: Description
+      additionalProperties: false
+      type: object
+      required:
+      - subject
+      - description
+      title: CreateTicketInput
+    EscalateTicketInput:
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          title: Reason
+      additionalProperties: false
+      type: object
+      required:
+      - reason
+      title: EscalateTicketInput
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
+    Ticket:
+      properties:
+        ticket_id:
+          type: string
+          minLength: 1
+          title: Ticket Id
+        subject:
+          type: string
+          minLength: 1
+          title: Subject
+        description:
+          type: string
+          title: Description
+        state:
+          type: string
+          minLength: 1
+          title: State
+        sentiment:
+          anyOf:
+          - type: string
+            minLength: 1
+          - type: 'null'
+          title: Sentiment
+        work_notes:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Work Notes
+        updated_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Updated At
+      type: object
+      required:
+      - ticket_id
+      - subject
+      - description
+      - state
+      title: Ticket
+    UpdateTicketInput:
+      properties:
+        subject:
+          anyOf:
+          - type: string
+            minLength: 1
+          - type: 'null'
+          title: Subject
+        description:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Description
+        work_notes:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Work Notes
+      additionalProperties: false
+      type: object
+      title: UpdateTicketInput
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
+  securitySchemes:
+    HTTPBearer:
+      type: http
+      scheme: bearer
+tags:
+- name: call-api

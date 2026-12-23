@@ -1,0 +1,22 @@
+[project]
+name = "dda-call-center"
+version = "0.1.0"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+    "db",
+    "pydantic>=2.14.4",
+    "pyjwt[crypto]>=2.10",
+    "sqlalchemy[asyncio]>=2.1.4",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+# uv_build derives `dda_call_center` from the distribution name already; named explicitly so a
+# rename of either side is a deliberate edit.
+module-name = "dda_call_center"
+
+[tool.uv.sources]
+db = { workspace = true }

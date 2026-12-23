@@ -1,0 +1,32 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned bun
+        run: |
+          curl -fsSL https://bun.sh/install | bash -s -- "bun-v$(sed -n 's/.*"packageManager": "bun@\([0-9.]*\)".*/\1/p' package.json)"
+          echo "$HOME/.bun/bin" >> "$GITHUB_PATH"
+
+      - name: Install both workspaces
+        run: bun run install-all
+
+      - name: Health and settings baseline test
+        run: bash tools/uv.sh run --no-sync --all-packages pytest -o asyncio_mode=auto apps/api/tests/test_dda_health.py -q
+
+      - name: Lint (Ruff)
+        run: bash tools/uv.sh run --no-sync ruff check .
+
+      - name: Type check (mypy on the Python module roots)
+        run: bash tools/uv.sh run --no-sync mypy apps/api/src apps/worker/src packages/py/cli/src packages/py/db/src packages/py/dda-call-center/src packages/py/env/src packages/py/utils/src
+
+      - name: Scaffold check (nx build + check)
+        run: bun run check
