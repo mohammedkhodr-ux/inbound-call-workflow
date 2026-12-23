@@ -54,6 +54,7 @@ class Ticket(DTO):
     description: str
     state: str = Field(min_length=1)
     sentiment: str | None = Field(default=None, min_length=1)
+    work_notes: str | None = None
     updated_at: datetime | None = None
 
 

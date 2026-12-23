@@ -212,6 +212,19 @@ async def test_servicenow_update_ticket_records_and_applies_changes() -> None:
     assert mock.update_calls == [("INC0000001", request)]
 
 
+async def test_servicenow_update_ticket_preserves_work_notes() -> None:
+    """Regression: the Task 4 reviewer found the mock silently dropped `work_notes`."""
+
+    mock = MockServiceNowGateway(tickets=[_ticket("INC0000001")])
+    request = TicketUpdate(work_notes="Synthetic work note")
+
+    updated = await mock.update_ticket("INC0000001", request)
+
+    assert updated.work_notes == "Synthetic work note"
+    assert (await mock.get_ticket("INC0000001")).work_notes == "Synthetic work note"
+    assert mock.update_calls == [("INC0000001", request)]
+
+
 async def test_servicenow_escalate_ticket_records_reason() -> None:
     mock = MockServiceNowGateway(tickets=[_ticket("INC0000001")])
 

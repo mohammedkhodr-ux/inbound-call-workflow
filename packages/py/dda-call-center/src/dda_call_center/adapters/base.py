@@ -34,6 +34,10 @@ class GatewayResponseError(GatewayError):
     """The external gateway answered with a failure response or an unknown record."""
 
 
+class GatewayStateError(GatewayResponseError):
+    """The record's current state no longer matches the expected state; no write was applied."""
+
+
 @runtime_checkable
 class UaePassGateway(Protocol):
     """UAEPASS OIDC token exchange and ID-token validation.

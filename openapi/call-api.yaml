@@ -438,6 +438,11 @@ components:
             minLength: 1
           - type: 'null'
           title: Sentiment
+        work_notes:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Work Notes
         updated_at:
           anyOf:
           - type: string

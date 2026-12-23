@@ -8,7 +8,11 @@ reach a real external system.
 
 from collections.abc import Iterable
 
-from dda_call_center.adapters.base import GatewayError, GatewayResponseError
+from dda_call_center.adapters.base import (
+    GatewayError,
+    GatewayResponseError,
+    GatewayStateError,
+)
 from dda_call_center.models import (
     DeliveryResult,
     EmailMessage,
@@ -66,14 +70,23 @@ class MockServiceNowGateway:
 
     `close_ticket` mirrors the production guard: it fails when the ticket's current state no longer
     matches `expected_state`, so tests can prove stale closures leave the ticket open.
+
+    `owner_subject` scopes the preloaded tickets to one verified subject, mirroring the production
+    adapter's verified-subject query: `list_tickets` then returns them only for that subject.
+    Without it, preloaded tickets are unscoped and visible to every subject, which keeps the
+    original synthetic-table behavior. Created tickets are owned by their `caller_subject`.
     """
 
     def __init__(
         self,
         tickets: Iterable[Ticket] = (),
         error: GatewayError | None = None,
+        owner_subject: str | None = None,
     ) -> None:
         self._tickets: dict[str, Ticket] = {ticket.ticket_id: ticket for ticket in tickets}
+        self._owners: dict[str, str | None] = {
+            ticket.ticket_id: owner_subject for ticket in tickets
+        }
         self.error = error
         self.list_calls: list[str] = []
         self.get_calls: list[str] = []
@@ -96,7 +109,11 @@ class MockServiceNowGateway:
     async def list_tickets(self, subject: str) -> list[Ticket]:
         self.list_calls.append(subject)
         self._raise_if_configured()
-        return list(self._tickets.values())
+        return [
+            ticket
+            for ticket in self._tickets.values()
+            if self._owners.get(ticket.ticket_id) in (None, subject)
+        ]
 
     async def get_ticket(self, ticket_id: str) -> Ticket:
         self.get_calls.append(ticket_id)
@@ -114,6 +131,7 @@ class MockServiceNowGateway:
             state="new",
         )
         self._tickets[ticket.ticket_id] = ticket
+        self._owners[ticket.ticket_id] = request.caller_subject
         return ticket
 
     async def update_ticket(self, ticket_id: str, request: TicketUpdate) -> Ticket:
@@ -121,8 +139,6 @@ class MockServiceNowGateway:
         self._raise_if_configured()
         current = self._require(ticket_id)
         changes = request.model_dump(exclude_none=True)
-        # `work_notes` has no counterpart on the shared Ticket DTO; the mock drops it.
-        changes.pop("work_notes", None)
         updated = current.model_copy(update=changes)
         self._tickets[ticket_id] = updated
         return updated
@@ -137,7 +153,7 @@ class MockServiceNowGateway:
         self._raise_if_configured()
         current = self._require(ticket_id)
         if current.state != expected_state:
-            raise GatewayError(
+            raise GatewayStateError(
                 f"synthetic ticket {ticket_id} is in state {current.state!r}, "
                 f"not the expected {expected_state!r}"
             )

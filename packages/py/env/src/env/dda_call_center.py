@@ -64,6 +64,13 @@ class Settings(BaseEnv):
     uaepass_token_endpoint: str | None = None
     uaepass_issuer: str | None = None
     uaepass_jwks_endpoint: str | None = None
+    # The ServiceNow instance and its configurable table/field mapping (plan task 7). The instance
+    # URL must be absolute; the table and sentiment field stay unset unless the non-production
+    # instance declares them, so no production value is assumed. The password above is the secret.
+    servicenow_instance_url: str | None = None
+    servicenow_username: str | None = None
+    servicenow_table: str | None = None
+    servicenow_sentiment_field: str | None = None
 
     @field_validator(
         "oidc_redirect_uri",
@@ -71,6 +78,7 @@ class Settings(BaseEnv):
         "uaepass_token_endpoint",
         "uaepass_issuer",
         "uaepass_jwks_endpoint",
+        "servicenow_instance_url",
     )
     @classmethod
     def _absolute_uris(cls, value: str | None) -> str | None:
