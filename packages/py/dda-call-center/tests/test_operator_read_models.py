@@ -349,6 +349,26 @@ async def test_queue_filters_review_mapping_and_outbox_membership(
 
 
 @pytest.mark.asyncio
+async def test_queue_filters_review_before_limit_and_fills_from_older_calls(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    older_open = await _seed_call(sessions)
+    newest_required = await _seed_call(sessions, delivery_state="failed")
+    gateway = _gateway_for([older_open, newest_required])
+    async with sessions() as session:
+        service = OperatorReadService(session, gateway)
+        newest_first = await service.list_calls(CallQueueFilter(limit=2))
+        items = await service.list_calls(CallQueueFilter(review_state="open", limit=1))
+
+    assert [item.call_id for item in newest_first] == [
+        newest_required.call_id,
+        older_open.call_id,
+    ]
+    assert newest_first[0].review_state == "required"
+    assert [item.call_id for item in items] == [older_open.call_id]
+
+
+@pytest.mark.asyncio
 async def test_detail_reads_postgres_and_servicenow_without_internal_fields(
     sessions: async_sessionmaker[AsyncSession],
 ) -> None:

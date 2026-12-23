@@ -93,30 +93,42 @@ class OperatorReadService:
         self._servicenow = servicenow
 
     async def list_calls(self, filter: CallQueueFilter) -> list[CallQueueItem]:
-        """Return at most 50 rows and use at most five concurrent ticket reads queue-wide."""
+        """Filter bounded newest-first pages before applying the requested queue limit."""
 
-        records = await self._repository.list_call_reads(
-            language=filter.language,
-            disposition=filter.disposition,
-            limit=filter.limit,
-        )
-        projections = await self._project_records(records)
         items: list[CallQueueItem] = []
-        for record, (tickets, projection_failed) in zip(
-            records, projections, strict=True
-        ):
-            item = CallQueueItem(
-                call_id=record.call.id,
-                created_at=record.call.created_at,
-                language=record.call.language,
-                disposition=record.call.disposition,
-                ticket_count=None if projection_failed else len(tickets),
-                delivery_health=self._delivery_health(record),
-                review_state=self._review_state(record, projection_failed),
+        offset = 0
+        while True:
+            batch_limit = (
+                filter.limit if filter.review_state == "all" else _MAX_QUEUE_ROWS
             )
-            if filter.review_state in ("all", item.review_state):
-                items.append(item)
-        return items
+            records = await self._repository.list_call_reads(
+                language=filter.language,
+                disposition=filter.disposition,
+                limit=batch_limit,
+                offset=offset,
+            )
+            # Await each page before reading the next so the five-projection bound
+            # remains queue-wide across batches as well as within one batch.
+            projections = await self._project_records(records)
+            for record, (tickets, projection_failed) in zip(
+                records, projections, strict=True
+            ):
+                item = CallQueueItem(
+                    call_id=record.call.id,
+                    created_at=record.call.created_at,
+                    language=record.call.language,
+                    disposition=record.call.disposition,
+                    ticket_count=None if projection_failed else len(tickets),
+                    delivery_health=self._delivery_health(record),
+                    review_state=self._review_state(record, projection_failed),
+                )
+                if filter.review_state in ("all", item.review_state):
+                    items.append(item)
+                    if len(items) == filter.limit:
+                        return items
+            if filter.review_state == "all" or len(records) < batch_limit:
+                return items
+            offset += len(records)
 
     async def get_call(self, call_id: UUID) -> CallDetail:
         record = await self._repository.get_call_read(call_id)

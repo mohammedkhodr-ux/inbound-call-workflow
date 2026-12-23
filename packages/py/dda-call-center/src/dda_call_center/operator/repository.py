@@ -90,8 +90,9 @@ class OperatorRepository:
         language: str | None,
         disposition: str | None,
         limit: int,
+        offset: int = 0,
     ) -> list[OperatorCallRead]:
-        """Read one bounded candidate page; review state is computed by the service."""
+        """Read one bounded newest-first page; review state is computed by the service."""
 
         call_columns = metadata.tables["calls"].c
         outbox_columns = metadata.tables["wrapup_outbox"].c
@@ -100,6 +101,7 @@ class OperatorRepository:
             .join(WrapupOutbox, outbox_columns.call_id == call_columns.id)
             .order_by(call_columns.created_at.desc(), call_columns.id)
             .limit(limit)
+            .offset(offset)
         )
         if language is not None:
             statement = statement.where(call_columns.language == language)

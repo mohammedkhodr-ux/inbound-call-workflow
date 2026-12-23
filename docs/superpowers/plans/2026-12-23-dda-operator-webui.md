@@ -98,7 +98,7 @@
 
 **Files:**
 - Create: `packages/py/dda-call-center/src/dda_call_center/operator/read_models.py`.
-- Modify: `operator/models.py`, `operator/repository.py`.
+- Modify: `operator/repository.py`.
 - Create: `apps/api/src/api/routers/api/operator/secured/calls.py`.
 - Create: `apps/api/tests/support/operator.py`, `apps/api/tests/test_operator_calls.py`, `packages/py/dda-call-center/tests/test_operator_read_models.py`.
 
@@ -114,6 +114,7 @@
 - [x] Regenerate OpenAPI and the typed client with `bunx nx run fastapi-tanstack-start:gen-types`; commit both generated outputs.
 - [x] Run both test files, `gen-openapi --check`, Ruff, and mypy; expect PASS.
 - [x] Commit `feat: add operator call review API`.
+- [x] Review follow-up: keep Task 4 DTOs in `read_models.py` with `operator/models.py` unchanged; filter review state before the final limit using bounded newest-first batches while preserving the queue limit and five-projection concurrency bound.
 
 ## Task 5: Add audited, idempotent operator ticket actions
 
