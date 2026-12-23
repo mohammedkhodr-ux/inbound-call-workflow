@@ -160,7 +160,7 @@ Run the baseline evaluation before the pilot and repeat it before every prompt o
 ## 10. Prerequisites and limits
 
 - Mistral Enterprise telephony enablement and confirmation of the Genesys call-correlation mechanism.
-- Genesys sandbox, test number, and signing configuration.
+- Genesys sandbox, test number, human-queue transfer destination, signing configuration, and confirmation of runtime behavior when built-in phone tools and Call API operations share names.
 - UAEPASS OIDC documentation, sandbox access, callback approval, SMS sender, and JWKS rotation handling.
 - Non-production ServiceNow API details, least-privilege account, sentiment mapping, test tickets, and confirmed single-record `sys_id` URL semantics.
 - Email/SMS gateway specifications and localized survey templates.

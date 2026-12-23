@@ -242,7 +242,8 @@
 
 - [ ] Write exactly 20 synthetic cases with at least seven adversarial traps and complete Arabic/English happy paths.
 - [ ] Run `pytest apps/api/tests/test_call_flow.py -q`; expect FAIL before the harness is complete.
-- [ ] Implement the synthetic harness, evaluation rubrics, deployment runbook, Genesys contract, and verification targets without real network calls. Document ServiceNow `sys_id` URL semantics and JWKS rotation handling as integration-pilot prerequisites, and add the missing whole-app OpenAPI route descriptions.
+- [ ] Implement the synthetic harness, evaluation rubrics, deployment runbook, Genesys contract, and verification targets without real network calls. Document ServiceNow `sys_id` URL semantics, JWKS rotation handling, the real Genesys transfer destination, and built-in phone-tool versus Call API name-collision behavior as integration-pilot prerequisites, and add the missing whole-app OpenAPI route descriptions.
+- [ ] Run `bun run install-all` and confirm the package.json-pinned Bun toolchain is used.
 - [ ] Run `make verify`, covering full pytest, Ruff, mypy, OpenAPI validation, and Docker build smoke; expect PASS.
 - [ ] Commit only Task 11 files with `test: add call-center evaluation and pilot runbook`.
 
