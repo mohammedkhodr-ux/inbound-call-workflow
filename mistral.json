@@ -58,6 +58,30 @@
       "type": "managed",
       "name": "postgres",
       "engine": "postgres"
+    },
+    {
+      "type": "app",
+      "name": "web",
+      "path": "apps/web",
+      "routes": [
+        {
+          "path": "/"
+        }
+      ],
+      "port": 3001,
+      "serve": "static",
+      "runtime": "node",
+      "build": {
+        "context": ".",
+        "dockerfile": "deploy/docker/Dockerfile.web",
+        "target": "runtime"
+      },
+      "dev": {
+        "startCommand": "bun run dev"
+      },
+      "deploy": {
+        "startCommand": "node .output/server/index.mjs"
+      }
     }
   ]
 }

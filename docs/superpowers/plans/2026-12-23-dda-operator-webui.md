@@ -46,12 +46,12 @@
 - Consumes: existing FastAPI OpenAPI routes.
 - Produces: `web:gen-routes`, `web:build`, `web:test`, `web:check`, and `fastapi-tanstack-start:gen-types[-check]` targets plus the typed API client used in Tasks 6–9.
 
-- [ ] Run `bunx nx run web:check` before installation; expect FAIL because the web project does not exist.
-- [ ] Run `mistral apps capability add mistralai-capabilities/frontend/tanstack-start 0.1.102 --yes`; inspect the reconciliation and keep only capability-generated changes.
-- [ ] Run `bun run install-all` and confirm pinned Bun 1.4.4, then `bunx nx run web:gen-routes` and `bunx nx run fastapi-tanstack-start:gen-types`.
-- [ ] Run `bunx nx run web:test`, `bunx nx run web:check`, `bunx nx run fastapi-tanstack-start:gen-types-check`, and `bun run check`; expect PASS.
-- [ ] Read `.agents/skills/tanstack-start/SKILL.md` before editing generated source in later tasks.
-- [ ] Stage exact generated paths and commit `feat: add operator web frontend scaffold`.
+- [x] Run `bunx nx run web:check` before installation; expect FAIL because the web project does not exist.
+- [x] Run `mistral apps capability add mistralai-capabilities/frontend/tanstack-start 0.1.102 --yes`; inspect the reconciliation and keep only capability-generated changes.
+- [x] Run `bun run install-all` and confirm pinned Bun 1.4.4, then `bunx nx run web:gen-routes` and `bunx nx run fastapi-tanstack-start:gen-types`.
+- [x] Run `bunx nx run web:test`, `bunx nx run web:check`, `bunx nx run fastapi-tanstack-start:gen-types-check`, and `bun run check`; expect PASS.
+- [x] Read `.agents/skills/tanstack-start/SKILL.md` before editing generated source in later tasks.
+- [x] Stage exact generated paths and commit `feat: add operator web frontend scaffold`.
 
 ## Task 2: Add operator session and audit persistence
 

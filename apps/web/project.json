@@ -1,0 +1,45 @@
+{
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "name": "web",
+  "projectType": "application",
+  "targets": {
+    "gen-routes": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "bun run codegen",
+        "cwd": "{projectRoot}"
+      }
+    },
+    "build": {
+      "inputs": [
+        "default",
+        "^default",
+        {
+          "env": "APP_NAME"
+        },
+        {
+          "env": "SKIP_ENV_VALIDATION"
+        },
+        {
+          "runtime": "find apps/web -maxdepth 1 -name '.env*' ! -type d | LC_ALL=C sort | while IFS= read -r f; do printf '%s\\n' \"$f\" && cat -- \"$f\" || exit 1; done"
+        },
+        {
+          "runtime": "env | LC_ALL=C sort | grep '^VITE_' || true"
+        }
+      ],
+      "outputs": [
+        "{projectRoot}/dist",
+        "{projectRoot}/.output",
+        "{projectRoot}/src/routeTree.gen.ts"
+      ]
+    },
+    "check": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "bun scripts/smoke.ts",
+        "cwd": "{projectRoot}"
+      }
+    }
+  }
+}

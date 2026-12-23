@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 4,
+  "overrides": {
+    "@tanstack/react-query": {
+      "value": "5.108.7",
+      "by": [
+        "mistralai-capabilities/frontend/tanstack-start"
+      ]
+    },
+    "@tanstack/react-router": {
+      "value": "1.171.0",
+      "by": [
+        "mistralai-capabilities/frontend/tanstack-start"
+      ]
+    },
+    "@tanstack/react-router-devtools": {
+      "value": "1.167.5",
+      "by": [
+        "mistralai-capabilities/frontend/tanstack-start"
+      ]
+    },
+    "@tanstack/react-start": {
+      "value": "1.170.1",
+      "by": [
+        "mistralai-capabilities/frontend/tanstack-start"
+      ]
+    },
+    "@tanstack/router-core": {
+      "value": "1.172.0",
+      "by": [
+        "mistralai-capabilities/frontend/tanstack-start"
+      ]
+    },
+    "@tanstack/router-devtools-core": {
+      "value": "1.168.5",
+      "by": [
+        "mistralai-capabilities/frontend/tanstack-start"
+      ]
+    },
+    "@tanstack/start-plugin-core": {
+      "value": "1.173.1",
+      "by": [
+        "mistralai-capabilities/frontend/tanstack-start"
+      ]
+    },
+    "@tanstack/start-server-core": {
+      "value": "1.169.46",
+      "by": [
+        "mistralai-capabilities/frontend/tanstack-start"
+      ]
+    },
+    "cross-spawn": {
+      "value": "7.1.2",
+      "by": [
+        "mistralai-capabilities/feature/fastapi-tanstack-start"
+      ]
+    },
+    "js-yaml": {
+      "value": "4.3.2",
+      "by": [
+        "mistralai-capabilities/feature/fastapi-tanstack-start"
+      ]
+    },
+    "react": {
+      "value": "19.3.1",
+      "by": [
+        "mistralai-capabilities/frontend/tanstack-start"
+      ]
+    },
+    "react-dom": {
+      "value": "19.3.1",
+      "by": [
+        "mistralai-capabilities/frontend/tanstack-start"
+      ]
+    },
+    "vite": {
+      "value": "npm:@voidzero-dev/vite-plus-core@8.4.0",
+      "by": [
+        "mistralai-capabilities/frontend/tanstack-start"
+      ]
+    },
+    "vitest": {
+      "value": "5.1.2",
+      "by": [
+        "mistralai-capabilities/frontend/tanstack-start"
+      ]
+    }
+  },
+  "scripts": {
+    "dev:web": {
+      "value": "nx run web:dev",
+      "by": [
+        "mistralai-capabilities/frontend/tanstack-start"
+      ]
+    }
+  },
+  "minimumReleaseAgeExcludes": {},
+  "excludeNewerPackage": {}
+}
