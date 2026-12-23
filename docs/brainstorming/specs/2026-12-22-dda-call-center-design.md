@@ -59,9 +59,9 @@ The existing `dda-inbound-call` deployment, remote branches, and pull requests a
 6. The backend retrieves ServiceNow tickets. It uses an existing sentiment field when present; otherwise it classifies recent ticket text with Mistral. Sentiment adjusts empathy and tone only.
 7. The agent greets the caller in the selected language, acknowledges relevant open tickets, asks how it can help, and uses narrow tools to read, create, update, or escalate tickets.
 8. When the request appears resolved, the agent asks a specific question such as whether to close the identified ticket. It records the caller's answer but has no unrestricted close operation.
-9. Mistral sends a signed `call_ended` webhook. The app verifies the raw-body HMAC, deduplicates `session_id + event`, and starts the wrap-up workflow.
-10. The workflow obtains the final transcript, verifies explicit caller consent for the exact ticket, generates a structured summary, and closes the ticket only when consent is proven. Otherwise it updates or escalates the ticket and leaves it open.
-11. The workflow sends localized email and SMS messages with the summary and a signed, expiring survey link. It stores delivery results and returns the final disposition to Genesys.
+9. Mistral sends a signed `call_ended` webhook. In one transaction, the app verifies the raw-body HMAC, deduplicates `session_id + event`, and writes a `wrapup_outbox` row. An internal reconciler claims pending or expired-lease rows and starts or queries the deterministic wrap-up execution, so a crash before or after enqueue remains recoverable.
+10. The workflow obtains the final transcript, verifies explicit caller consent for the exact ticket, and generates a structured summary. Before any ticket write, it persists a pending intent with a stable correlation key. Retries re-read ServiceNow and reconcile the current state and correlation marker before repeating an action. Closure still requires proven consent; otherwise the ticket is updated or escalated and left open.
+11. The workflow stores the final result and a pending Genesys disposition notification atomically. The reconciler delivers the disposition with a stable idempotency key, re-reading Genesys before retry so a crash after provider success does not duplicate delivery, and persists delivery status. It then sends localized email and SMS messages with the summary and a signed, expiring survey link using stable idempotency keys and delivery-status persistence.
 
 ## 4. Boundary contracts
 
@@ -69,7 +69,7 @@ The existing `dda-inbound-call` deployment, remote branches, and pull requests a
 
 - `POST /webhooks/genesys`: verify the Genesys signature, atomically deduplicate the provider/event, and create or return the backend call before any authentication or SMS side effects.
 - `GET /auth/uaepass/callback`: accept only `code` and `state`; claim the stored state, exchange the code server-side, validate the ID token, and atomically finalize consumption and identity storage.
-- `POST /webhooks/mistral`: verify `x-mistral-signature` against the raw request body, acknowledge quickly, deduplicate, and enqueue wrap-up.
+- `POST /webhooks/mistral`: verify `x-mistral-signature` against the raw request body, acknowledge quickly, and atomically write the dedup record and wrap-up outbox row for the internal reconciler.
 - `GET /survey/{token}` and `POST /survey/{token}`: validate the signed, expiring survey token and store one response per call.
 - `/call-api/*`: OpenAPI operations exposed through the DDA Call API HTTP connector.
 
@@ -96,10 +96,11 @@ There is no voice-agent `close_ticket` tool. Ticket closure exists only in the p
 - `oidc_states`: call ID, state hash, nonce, PKCE verifier, absolute registered redirect URI, expiry, claim token hash, claim expiry, and consumed timestamp; one active state per call, with atomic claim/finalize/release across workers.
 - `call_context_tokens`: token hash, call ID, expiry, and consumed timestamp.
 - `call_sessions`: call session ID hash, call ID, expiry, and authorized action scope.
-- `ticket_actions`: call ID, ticket ID, action type, reason, consent evidence, and result.
-- `notifications`: call ID, channel, template version, idempotency key, delivery state, and provider reference.
+- `ticket_actions`: call ID, ticket ID, action type, reason, consent evidence, stable idempotency/correlation key, pending/completed/failed status, provider reference, attempts, result, and timestamps; retries reconcile before repeating a write.
+- `notifications`: call ID, channel including `genesys_disposition`, template version, idempotency key, delivery state, provider reference, and delivery timestamps.
 - `survey_responses`: call ID, rating, optional comment, and submission timestamp.
 - `webhook_events`: provider, event ID or `session_id + event`, payload hash, and processing state.
+- `wrapup_outbox`: unique call ID, Mistral session/event, payload hash, deterministic execution ID, pending/started/completed/failed state, lease token hash and expiry, attempts, and timestamps; webhook dedup and outbox insertion commit atomically.
 
 Only minimum necessary PII is stored. Retention periods and deletion behavior require DDA approval before the pilot.
 
@@ -122,7 +123,7 @@ Secret values are never printed, committed, serialized into workflow inputs, or 
 - Require an explicit affirmative caller response to the specific ticket-closure question; ambiguous or declined responses leave the ticket open.
 - Redact secrets and unnecessary PII from logs and evaluation data.
 - Encrypt data in transit; confirm managed storage encryption, retention, deletion, access auditing, and cross-border approval before pilot.
-- Use idempotency keys for ticket actions and notifications.
+- Use idempotency keys for ticket actions and notifications, a transactional outbox with expiring leases for wrap-up recovery, and provider re-reads plus correlation markers before retrying any external write.
 
 ## 7. Error handling
 
@@ -130,10 +131,11 @@ Secret values are never printed, committed, serialized into workflow inputs, or 
 - **UAEPASS failure or timeout**: release the atomic claim so a retry remains possible, do not reveal caller context, and offer a human transfer or approved alternative channel.
 - **Call-context mapping unavailable**: keep production telephony disabled; mocked tests continue with explicit test tokens.
 - **ServiceNow read failure**: explain that context is unavailable and offer human transfer; never invent ticket state.
-- **ServiceNow write failure**: retry according to policy, preserve the intended action, and escalate if the outcome is uncertain.
+- **ServiceNow write failure or worker crash**: preserve the pending intent, re-read the ticket and correlation marker before retry, and escalate for review if the outcome is uncertain rather than repeating a write blindly.
 - **Ambiguous or declined closure**: leave the ticket open and record the requested follow-up.
 - **Missing final transcript**: attempt the documented session retrieval path; if still unavailable, leave the ticket open and flag the call for review.
-- **Duplicate webhook**: acknowledge without repeating side effects, including OIDC state creation and SMS delivery; sequential and concurrent retries follow the same rule.
+- **Duplicate webhook**: acknowledge without repeating side effects, including OIDC state creation and SMS delivery; sequential and concurrent retries follow the same rule. For `call_ended`, the reconciler still recovers the single outbox row after a crash or expired lease.
+- **Genesys disposition failure or crash after provider success**: retain the pending notification, re-read the current Genesys disposition, and retry with the same idempotency key only when the intended disposition is not already present.
 - **Email or SMS failure**: retry with the same idempotency key and record the failed channel without rolling back a confirmed ticket action.
 - **Silent caller or fatal voice error**: use configured inactivity handling, transfer when appropriate, and complete a minimal incident record.
 

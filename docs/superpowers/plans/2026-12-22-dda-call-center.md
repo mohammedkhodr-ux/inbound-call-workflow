@@ -195,20 +195,29 @@
 
 **Files:**
 - Modify: `apps/api/src/api/routers/dda/webhooks.py`
-- Create: `packages/py/dda-call-center/src/dda_call_center/services/consent.py`, `services/wrapup.py`
-- Create: `apps/worker/src/worker/workflows/wrapup.py`
+- Create: `packages/py/dda-call-center/src/dda_call_center/services/consent.py`, `services/wrapup.py`, `services/outbox.py`, `services/reconciler.py`
+- Create: `apps/worker/src/worker/workflows/wrapup.py`, `apps/worker/src/worker/entrypoints/reconciler.py`
 - Create: `packages/py/dda-call-center/src/dda_call_center/adapters/mistral.py`
-- Create: `packages/py/dda-call-center/tests/test_consent.py`, `apps/worker/tests/test_wrapup.py`, `apps/api/tests/test_mistral_webhook.py`
+- Modify: `packages/py/dda-call-center/src/dda_call_center/models.py`, `repositories.py`, `adapters/base.py`, `adapters/mocks.py`, `adapters/genesys.py`, `adapters/servicenow.py`, `services/tickets.py`
+- Modify: `packages/py/db/src/db/models/dda_call_center.py` and add an Alembic revision in `packages/py/db/src/db/migrations/versions/` for `wrapup_outbox` and ticket-intent recovery fields.
+- Create: `packages/py/dda-call-center/tests/test_consent.py`, `test_outbox.py`, `test_reconciler.py`, `test_ticket_recovery.py`
+- Create or modify: `apps/worker/tests/test_wrapup.py`, `apps/worker/tests/test_reconciler.py`, `apps/api/tests/test_mistral_webhook.py`
 
 **Interfaces:**
 - Consumes: security, persistence, Mistral gateway, ticket service, and summary DTOs from Tasks 2–7.
 - Produces: `handle_mistral_webhook(raw_body: bytes, signature: str) -> AcceptedWebhook`, `evaluate_closure_consent(transcript: list[TranscriptTurn], ticket_id: str) -> ConsentEvidence | None`, `summarize_call(call: CallRecord, transcript: list[TranscriptTurn]) -> CallSummary`, and `run_wrapup(call_id: UUID) -> WrapupResult`.
+- Produces: `WrapupOutboxRepository.enqueue_webhook(event: WebhookEventCreate, call_id: UUID) -> bool`, atomically inserting the dedup record and outbox row; `claim_next(now: datetime) -> WrapupOutboxClaim | None`, `mark_started(claim: WrapupOutboxClaim, execution_id: str) -> None`, `complete(claim: WrapupOutboxClaim) -> None`, and `release(claim: WrapupOutboxClaim, retryable: bool) -> None` with expiring leases.
+- Produces: `WrapupReconciler.reconcile_once() -> ReconcileResult`, which claims pending/expired rows, starts or queries deterministic `dda-wrapup-<call_id>` executions without duplication, persists result and disposition intent, reconciles Genesys delivery, and marks the outbox row complete only after result and delivery status persist; bounded permanent failures move to a value-free failed/review state without losing the result. The reconciler is an internal worker entrypoint with no public listener.
+- Produces: `GenesysGateway.get_disposition(conversation_id: str) -> GenesysDisposition | None` and `send_disposition(disposition: GenesysDisposition, idempotency_key: str) -> DeliveryResult`, with provider re-read before retry and delivery status in `notifications`.
+- Extends Task 7 ticket methods with optional keyword-only `idempotency_key`: persist a pending intent before writing, embed the stable correlation marker in existing reason/work-notes/close-notes fields, and re-read ServiceNow before retry so an already-applied action completes without duplication and an uncertain state goes to review.
 
-- [ ] Write tests for raw-body HMAC, duplicate `call_ended`, explicit consent for the exact ticket, ambiguous/silent/missing-transcript cases, grounded summaries, and closure notes.
-- [ ] Run `pytest packages/py/dda-call-center/tests/test_consent.py apps/worker/tests/test_wrapup.py apps/api/tests/test_mistral_webhook.py -q`; expect FAIL.
-- [ ] Implement signed webhook intake, deduplication, transcript retrieval, consent evaluation, structured summary, durable workflow, and permitted ticket outcome.
-- [ ] Run all three test files; expect PASS.
-- [ ] Commit only Task 9 files with `feat: add consent-safe durable call wrap-up`.
+- [ ] Retain tests for raw-body HMAC, duplicate `call_ended`, exact-ticket English/Arabic consent, ambiguous/silent/missing-transcript cases, grounded summaries, closure notes, and non-closure outcomes leaving tickets open.
+- [ ] Add crash-window tests for outbox commit before workflow start, workflow start before started-mark persistence, ticket side effect before intent completion, and Genesys provider success before delivery-status persistence; retries must recover without duplicate workflow execution, notes, closure, escalation, or disposition.
+- [ ] Add lease-expiry, stale-claim, deterministic-execution, provider re-read, and uncertain-state review tests, plus sequential and concurrent duplicate-webhook tests.
+- [ ] Run `pytest packages/py/dda-call-center/tests/test_consent.py packages/py/dda-call-center/tests/test_outbox.py packages/py/dda-call-center/tests/test_reconciler.py packages/py/dda-call-center/tests/test_ticket_recovery.py apps/worker/tests/test_wrapup.py apps/worker/tests/test_reconciler.py apps/api/tests/test_mistral_webhook.py -q`; expect FAIL before the corrections.
+- [ ] Implement the transactional outbox, internal reconciler, deterministic workflow recovery, ticket-intent reconciliation, and durable Genesys disposition delivery while preserving the consent and ownership guards.
+- [ ] Run all listed tests against disposable Postgres, real in-process Temporal tests with determinism checks, migration checks, Ruff, mypy, semgrep, and affected scaffold checks using the pinned Bun toolchain; expect PASS.
+- [ ] Commit only the Task 9 correction files with `fix: make call wrap-up crash recoverable`.
 
 ## Task 10: Add notifications and feedback survey
 
