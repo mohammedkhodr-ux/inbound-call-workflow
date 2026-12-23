@@ -165,7 +165,7 @@ Run the baseline evaluation before the pilot and repeat it before every prompt o
 - Genesys sandbox, test number, human-queue transfer destination, signing configuration, and confirmation of runtime behavior when built-in phone tools and Call API operations share names.
 - UAEPASS OIDC documentation, sandbox access, callback approval, SMS sender, and JWKS rotation handling.
 - Non-production ServiceNow API details, least-privilege account, sentiment mapping, test tickets, and confirmed single-record `sys_id` URL semantics.
-- Email/SMS gateway specifications and localized survey templates.
+- Email/SMS gateway specifications, localized survey templates, an absolute production survey base URL, and notification read-back/correlation semantics or a preserve-for-review fallback.
 - Mistral GitHub App installation, deployer roles, and an appropriate paid/Enterprise plan.
 - DDA security, privacy, retention, and data-residency approval. Mistral Cloud workers run in `nl-north-1`.
 - Native telephony is inbound-only. Email and SMS are sent through DDA gateways, not outbound Mistral calling.

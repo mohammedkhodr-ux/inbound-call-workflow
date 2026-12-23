@@ -225,17 +225,25 @@
 - Create: `packages/py/dda-call-center/src/dda_call_center/adapters/notifications.py`, `services/notifications.py`
 - Create: `apps/api/src/api/routers/dda/survey.py`
 - Create: `packages/py/dda-call-center/src/dda_call_center/templates/email.py`, `templates/sms.py`
-- Create: `packages/py/dda-call-center/tests/test_notifications.py`, `apps/api/tests/test_survey.py`
+- Create: `packages/py/dda-call-center/tests/test_notifications.py`, `apps/api/tests/test_survey.py`, `apps/worker/tests/test_notification_integration.py`
+- Modify: `apps/api/src/api/routers/dda/__init__.py` to register the survey router.
+- Modify: `packages/py/dda-call-center/src/dda_call_center/services/wrapup.py`, `services/reconciler.py`, and `apps/worker/src/worker/entrypoints/reconciler.py` to invoke `NotificationDispatcher` after Genesys disposition delivery and before outbox completion.
+- Modify: `packages/py/env/src/env/dda_call_center.py` and `.env.example` for the absolute production `SURVEY_BASE_URL`.
 
 **Interfaces:**
-- Consumes: notification gateway, survey tokens, persistence, and `CallSummary` from Tasks 2–4 and 9.
+- Consumes: notification gateway, survey tokens, persistence, `CallSummary`, and Task 9 `NotificationDispatcher` from Tasks 2–4 and 9.
 - Produces: `send_call_notifications(call_id: UUID, summary: CallSummary, survey_url: str) -> list[DeliveryResult]` and `submit_survey(token: str, rating: int, comment: str | None) -> SurveyResponse`.
+- Produces: `build_notification_service(settings: Settings, store: NotificationStore, email: NotificationGateway, sms: NotificationGateway) -> NotificationService`, using a validated absolute `SURVEY_BASE_URL` and the existing signed-token service.
+- The reconciler invokes `NotificationDispatcher.dispatch` after Genesys disposition delivery and before outbox completion; terminal notification states persist, while pending/read-back-review and bounded permanent failures follow the Task 9 failed/review rules without blind resend.
 
-- [ ] Write tests for localized content, missing channels, retry idempotency, invalid/expired tokens, rating bounds, and one response per call.
-- [ ] Run `pytest packages/py/dda-call-center/tests/test_notifications.py apps/api/tests/test_survey.py -q`; expect FAIL.
-- [ ] Implement notification adapters, localized templates, delivery recording, and survey routes.
-- [ ] Run both test files; expect PASS.
-- [ ] Commit only Task 10 files with `feat: add call notifications and feedback survey`.
+- [ ] Retain tests for localized content, missing channels, retry idempotency, provider crash recovery, invalid/expired tokens, rating bounds, and one response per call.
+- [ ] Add route-level tests proving `GET` and `POST /survey/{token}` are registered and return the localized page/result rather than 404.
+- [ ] Add an end-to-end reconciler test proving Genesys disposition precedes email/SMS dispatch, outbox completion follows persisted delivery states, retries do not duplicate messages, and the delivered survey link works through the registered route.
+- [ ] Add production-settings tests proving missing/relative `SURVEY_BASE_URL` fails closed and a synthetic absolute HTTPS base URL produces the expected signed link.
+- [ ] Run `pytest packages/py/dda-call-center/tests/test_notifications.py apps/api/tests/test_survey.py apps/worker/tests/test_notification_integration.py -q`; expect FAIL before the wiring corrections.
+- [ ] Implement router registration, production settings/composition wiring, and reconciler dispatch while preserving the notification recovery and survey validation behavior.
+- [ ] Run all listed tests, related wrap-up/reconciler suites, Ruff, mypy, semgrep, and affected scaffold checks using the pinned Bun toolchain; expect PASS.
+- [ ] Commit only the Task 10 correction files with `fix: wire survey and call notifications`.
 
 ## Task 11: Add synthetic end-to-end tests, evaluations, and pilot documentation
 
