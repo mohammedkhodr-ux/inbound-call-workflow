@@ -186,10 +186,10 @@
 - Consumes: Task 4 `CallDetail` and `ContactDetails`, Task 6 session/i18n helpers.
 - Produces: `callDetailQuery(callId: string)` and `contactRevealMutation(callId: string)` plus the `/operator/calls/$callId` page.
 
-- [ ] Write `test_arabic_layout_and_untrusted_text_are_safe`, initial-contact-exclusion, reveal-success, reveal-failure, delivery-timeline, and `test_stale_detail_offers_refresh_without_overwrite` tests; expect FAIL before implementation.
-- [ ] Render summary, tickets, consent, and delivery as text with no HTML injection. Show full contact details only after the audited mutation succeeds; never place them in the initial query payload or logs. Offer an explicit refresh on stale detail without silently overwriting newer data.
-- [ ] Run route generation, web tests, TypeScript, and `web:check`; expect PASS.
-- [ ] Commit `feat: add operator call detail and contact reveal`.
+- [x] Write `test_arabic_layout_and_untrusted_text_are_safe`, initial-contact-exclusion, reveal-success, reveal-failure, delivery-timeline, and `test_stale_detail_offers_refresh_without_overwrite` tests; expect FAIL before implementation.
+- [x] Render summary, tickets, consent, and delivery as text with no HTML injection. Show full contact details only after the audited mutation succeeds; never place them in the initial query payload or logs. Offer an explicit refresh on stale detail without silently overwriting newer data.
+- [x] Run route generation, web tests, TypeScript, and `web:check`; expect PASS.
+- [x] Commit `feat: add operator call detail and contact reveal`.
 
 ## Task 9: Add operator ticket-action forms
 
