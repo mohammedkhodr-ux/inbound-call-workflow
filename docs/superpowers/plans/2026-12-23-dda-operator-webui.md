@@ -87,12 +87,12 @@
 - Produces: `OperatorSessionService.issue(operator_id: str) -> IssuedOperatorSession`, `authenticate(session_token: str) -> OperatorPrincipal`, `revoke(session_token: str) -> None`, and `validate_csrf(principal: OperatorPrincipal, csrf_token: str) -> bool`.
 - Produces: `require_operator` and `require_operator_csrf` dependencies and `OperatorSessionResponse(operator_id, role, expires_at)`.
 
-- [ ] Add `operator_demo_enabled: bool = False` and `operator_session_ttl_seconds: int = 3600` with a 60–28800 range; declare both empty in `.env.example`.
-- [ ] Write `test_revoked_and_expired_sessions_fail_closed`, raw-token hash checks, wrong-role checks, `test_mutations_require_csrf`, and `test_sign_in_rejects_cross_origin`; expect FAIL before implementation.
-- [ ] Implement random 32-byte session and CSRF tokens, SHA-256 lookups, constant-time CSRF comparison, expiry/revocation checks, and the single allowlisted demo identity.
-- [ ] Implement `POST /api/operator/session` and `DELETE /api/operator/session`. Require a same-origin `Origin` on sign-in and the CSRF token on authenticated mutations. Set `dda_operator_session` HTTP-only and `dda_operator_csrf` readable cookies, both `SameSite=Lax`, `Path=/`, the configured max age, and `Secure` only on HTTPS. Sign-out revokes the server record and clears both cookies.
-- [ ] Give every new route a summary and description. Run both test files with loopback Postgres, then Ruff and mypy; expect PASS.
-- [ ] Commit `feat: add operator session security`.
+- [x] Add `operator_demo_enabled: bool = False` and `operator_session_ttl_seconds: int = 3600` with a 60–28800 range; declare both empty in `.env.example`.
+- [x] Write `test_revoked_and_expired_sessions_fail_closed`, raw-token hash checks, wrong-role checks, `test_mutations_require_csrf`, and `test_sign_in_rejects_cross_origin`; expect FAIL before implementation.
+- [x] Implement random 32-byte session and CSRF tokens, SHA-256 lookups, constant-time CSRF comparison, expiry/revocation checks, and the single allowlisted demo identity.
+- [x] Implement `POST /api/operator/session` and `DELETE /api/operator/session`. Require a same-origin `Origin` on sign-in and the CSRF token on authenticated mutations. Set `dda_operator_session` HTTP-only and `dda_operator_csrf` readable cookies, both `SameSite=Lax`, `Path=/`, the configured max age, and `Secure` only on HTTPS. Sign-out revokes the server record and clears both cookies.
+- [x] Give every new route a summary and description. Run both test files with loopback Postgres, then Ruff and mypy; expect PASS.
+- [x] Commit `feat: add operator session security`.
 
 ## Task 4: Add call queue, detail, and contact-reveal APIs
 

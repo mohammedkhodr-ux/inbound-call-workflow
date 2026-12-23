@@ -74,6 +74,13 @@ class Settings(BaseEnv):
     # The absolute production base URL the signed survey links are built from (plan task 10).
     # Unset or relative values fail notification wiring closed rather than emitting a broken link.
     survey_base_url: str | None = None
+    # The synthetic operator demo console (plan task 3). Sign-in is refused until the demo is
+    # explicitly enabled, and the only accepted identity is `synthetic-operator` with role
+    # `operator`; this flag never enables anything else.
+    operator_demo_enabled: bool = False
+    # The operator session lifetime in seconds. Bounded so a demo session can neither linger
+    # past a shift nor be minted with a near-zero TTL by a typo.
+    operator_session_ttl_seconds: int = Field(default=3600, ge=60, le=28800)
 
     @field_validator(
         "oidc_redirect_uri",
