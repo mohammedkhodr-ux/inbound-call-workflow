@@ -272,5 +272,5 @@
 
 - [x] Run a fresh whole-branch reviewer against the spec and plan; fix in-scope findings with focused commits.
 - [x] Inspect `git status`, the complete diff, and staged paths for secrets or unrelated files.
-- [ ] Push `vibe/dda-call-center-c9bf98` and update draft PR #3 with verified commands and remaining external prerequisites.
+- [x] Push `vibe/dda-call-center-c9bf98` and update draft PR #3 with verified commands and remaining external prerequisites.
 - [ ] Do not deploy, create credentials, enable telephony, or run a production pilot without the required user actions and explicit approval.
