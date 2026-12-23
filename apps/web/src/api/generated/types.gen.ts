@@ -79,6 +79,72 @@ export type CallContext = {
 };
 
 /**
+ * CallDetail
+ */
+export type CallDetail = {
+    /**
+     * Call Id
+     */
+    call_id: string;
+    consent_evidence?: ConsentEvidence | null;
+    /**
+     * Delivery
+     */
+    delivery: Array<DeliveryEvent>;
+    /**
+     * Language
+     */
+    language: string;
+    /**
+     * Review State
+     */
+    review_state: 'open' | 'required';
+    /**
+     * Summary
+     */
+    summary?: string | null;
+    survey?: SurveyResponse | null;
+    /**
+     * Tickets
+     */
+    tickets: Array<TicketProjection>;
+};
+
+/**
+ * CallQueueItem
+ */
+export type CallQueueItem = {
+    /**
+     * Call Id
+     */
+    call_id: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Delivery Health
+     */
+    delivery_health: 'sent' | 'pending' | 'failed';
+    /**
+     * Disposition
+     */
+    disposition?: string | null;
+    /**
+     * Language
+     */
+    language: string;
+    /**
+     * Review State
+     */
+    review_state: 'open' | 'required';
+    /**
+     * Ticket Count
+     */
+    ticket_count?: number | null;
+};
+
+/**
  * CallRecord
  */
 export type CallRecord = {
@@ -159,6 +225,48 @@ export type ClosureResponseRecord = {
 };
 
 /**
+ * ConsentEvidence
+ */
+export type ConsentEvidence = {
+    /**
+     * Answer
+     */
+    answer: string;
+    /**
+     * Question
+     */
+    question: string;
+    /**
+     * Ticket Id
+     */
+    ticket_id: string;
+    /**
+     * Turn Index
+     */
+    turn_index: number;
+};
+
+/**
+ * ContactDetails
+ *
+ * The only operator DTO permitted to contain full synthetic contact fields.
+ */
+export type ContactDetails = {
+    /**
+     * Email
+     */
+    email?: string | null;
+    /**
+     * Full Name
+     */
+    full_name?: string | null;
+    /**
+     * Phone Number
+     */
+    phone_number?: string | null;
+};
+
+/**
  * ContextExchangeInput
  */
 export type ContextExchangeInput = {
@@ -199,6 +307,32 @@ export type CreateTicketInput = {
 };
 
 /**
+ * DeliveryEvent
+ */
+export type DeliveryEvent = {
+    /**
+     * Channel
+     */
+    channel: string;
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Delivered At
+     */
+    delivered_at?: string | null;
+    /**
+     * State
+     */
+    state: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
+};
+
+/**
  * DependencyStatus
  */
 export type DependencyStatus = {
@@ -233,6 +367,58 @@ export type HttpValidationError = {
 };
 
 /**
+ * OperatorSessionInput
+ */
+export type OperatorSessionInput = {
+    /**
+     * Operator Id
+     */
+    operator_id: string;
+};
+
+/**
+ * OperatorSessionResponse
+ */
+export type OperatorSessionResponse = {
+    /**
+     * Expires At
+     */
+    expires_at: string;
+    /**
+     * Operator Id
+     */
+    operator_id: string;
+    /**
+     * Role
+     */
+    role: string;
+};
+
+/**
+ * SurveyResponse
+ *
+ * One caller's feedback; the unique per-call row is inserted atomically.
+ */
+export type SurveyResponse = {
+    /**
+     * Call Id
+     */
+    call_id: string;
+    /**
+     * Comment
+     */
+    comment?: string | null;
+    /**
+     * Rating
+     */
+    rating: number;
+    /**
+     * Submitted At
+     */
+    submitted_at: string;
+};
+
+/**
  * Ticket
  */
 export type Ticket = {
@@ -260,6 +446,32 @@ export type Ticket = {
      * Updated At
      */
     updated_at?: string | null;
+    /**
+     * Work Notes
+     */
+    work_notes?: string | null;
+};
+
+/**
+ * TicketProjection
+ */
+export type TicketProjection = {
+    /**
+     * Sentiment
+     */
+    sentiment?: string | null;
+    /**
+     * State
+     */
+    state: string;
+    /**
+     * Subject
+     */
+    subject: string;
+    /**
+     * Ticket Id
+     */
+    ticket_id: string;
     /**
      * Work Notes
      */
@@ -383,6 +595,151 @@ export type HealthResponses = {
 };
 
 export type HealthResponse = HealthResponses[keyof HealthResponses];
+
+export type ListOperatorCallsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Review
+         */
+        review?: 'all' | 'open' | 'required';
+        /**
+         * Language
+         */
+        language?: string | null;
+        /**
+         * Disposition
+         */
+        disposition?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/operator/calls';
+};
+
+export type ListOperatorCallsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListOperatorCallsError = ListOperatorCallsErrors[keyof ListOperatorCallsErrors];
+
+export type ListOperatorCallsResponses = {
+    /**
+     * Response List Operator Calls
+     *
+     * Successful Response
+     */
+    200: Array<CallQueueItem>;
+};
+
+export type ListOperatorCallsResponse = ListOperatorCallsResponses[keyof ListOperatorCallsResponses];
+
+export type GetOperatorCallData = {
+    body?: never;
+    path: {
+        /**
+         * Call Id
+         */
+        call_id: string;
+    };
+    query?: never;
+    url: '/api/operator/calls/{call_id}';
+};
+
+export type GetOperatorCallErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetOperatorCallError = GetOperatorCallErrors[keyof GetOperatorCallErrors];
+
+export type GetOperatorCallResponses = {
+    /**
+     * Successful Response
+     */
+    200: CallDetail;
+};
+
+export type GetOperatorCallResponse = GetOperatorCallResponses[keyof GetOperatorCallResponses];
+
+export type RevealOperatorCallContactData = {
+    body?: never;
+    path: {
+        /**
+         * Call Id
+         */
+        call_id: string;
+    };
+    query?: never;
+    url: '/api/operator/calls/{call_id}/contact-reveal';
+};
+
+export type RevealOperatorCallContactErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RevealOperatorCallContactError = RevealOperatorCallContactErrors[keyof RevealOperatorCallContactErrors];
+
+export type RevealOperatorCallContactResponses = {
+    /**
+     * Successful Response
+     */
+    200: ContactDetails;
+};
+
+export type RevealOperatorCallContactResponse = RevealOperatorCallContactResponses[keyof RevealOperatorCallContactResponses];
+
+export type DeleteOperatorSessionData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/operator/session';
+};
+
+export type DeleteOperatorSessionResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteOperatorSessionResponse = DeleteOperatorSessionResponses[keyof DeleteOperatorSessionResponses];
+
+export type CreateOperatorSessionData = {
+    body: OperatorSessionInput;
+    path?: never;
+    query?: never;
+    url: '/api/operator/session';
+};
+
+export type CreateOperatorSessionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateOperatorSessionError = CreateOperatorSessionErrors[keyof CreateOperatorSessionErrors];
+
+export type CreateOperatorSessionResponses = {
+    /**
+     * Successful Response
+     */
+    200: OperatorSessionResponse;
+};
+
+export type CreateOperatorSessionResponse = CreateOperatorSessionResponses[keyof CreateOperatorSessionResponses];
 
 export type DdaUaepassCallbackData = {
     body?: never;

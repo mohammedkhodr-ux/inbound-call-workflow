@@ -107,13 +107,13 @@
 - Produces: `CallQueueFilter(review_state: Literal["all", "open", "required"] = "all", language: str | None = None, disposition: str | None = None, limit: int = 50)` with limit 1–50, `CallQueueItem`, `TicketProjection`, `DeliveryEvent`, `CallDetail`, and `ContactDetails(full_name: str | None, email: str | None, phone_number: str | None)`.
 - Produces: `OperatorReadService.list_calls(filter: CallQueueFilter) -> list[CallQueueItem]`, `get_call(call_id: UUID) -> CallDetail`, and `reveal_contact(call_id: UUID, principal: OperatorPrincipal) -> ContactDetails` with at most 50 queue rows and five concurrent ticket projections. `get_call` raises value-free `OperatorCallNotFound`, mapped to 404.
 
-- [ ] Write `test_initial_call_payloads_exclude_contact_and_voice_secrets`, queue filter/review mapping tests, bounded-concurrency tests, and contact-reveal audit tests; expect FAIL before implementation.
-- [ ] Implement queue reads only for calls with a `WrapupOutbox` row. Compute `review_state="required"` for incomplete wrap-up, non-completed ticket intents, failed/pending delivery, or ticket projection failure; otherwise use `"open"`.
-- [ ] Read ticket ID, subject, state, sentiment, and work notes through `ServiceNowGateway`; use `ticket_count=None` when projection fails. Read summary, consent, notifications, and survey data from Postgres.
-- [ ] Implement `GET /api/operator/calls`, `GET /api/operator/calls/{call_id}`, and CSRF-protected `POST /api/operator/calls/{call_id}/contact-reveal`. Contact reveal appends `contact_reveal` audit before returning full synthetic identity fields.
-- [ ] Regenerate OpenAPI and the typed client with `bunx nx run fastapi-tanstack-start:gen-types`; commit both generated outputs.
-- [ ] Run both test files, `gen-openapi --check`, Ruff, and mypy; expect PASS.
-- [ ] Commit `feat: add operator call review API`.
+- [x] Write `test_initial_call_payloads_exclude_contact_and_voice_secrets`, queue filter/review mapping tests, bounded-concurrency tests, and contact-reveal audit tests; expect FAIL before implementation.
+- [x] Implement queue reads only for calls with a `WrapupOutbox` row. Compute `review_state="required"` for incomplete wrap-up, non-completed ticket intents, failed/pending delivery, or ticket projection failure; otherwise use `"open"`.
+- [x] Read ticket ID, subject, state, sentiment, and work notes through `ServiceNowGateway`; use `ticket_count=None` when projection fails. Read summary, consent, notifications, and survey data from Postgres.
+- [x] Implement `GET /api/operator/calls`, `GET /api/operator/calls/{call_id}`, and CSRF-protected `POST /api/operator/calls/{call_id}/contact-reveal`. Contact reveal appends `contact_reveal` audit before returning full synthetic identity fields.
+- [x] Regenerate OpenAPI and the typed client with `bunx nx run fastapi-tanstack-start:gen-types`; commit both generated outputs.
+- [x] Run both test files, `gen-openapi --check`, Ruff, and mypy; expect PASS.
+- [x] Commit `feat: add operator call review API`.
 
 ## Task 5: Add audited, idempotent operator ticket actions
 

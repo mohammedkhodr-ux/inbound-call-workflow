@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, type Options as Options2, type RequestResult, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { CreateTicketData, CreateTicketErrors, CreateTicketResponses, DdaGenesysWebhookData, DdaGenesysWebhookResponses, DdaHealthData, DdaHealthResponses, DdaMistralWebhookData, DdaMistralWebhookResponses, DdaSurveyFormData, DdaSurveyFormErrors, DdaSurveyFormResponses, DdaSurveySubmitData, DdaSurveySubmitErrors, DdaSurveySubmitResponses, DdaUaepassCallbackData, DdaUaepassCallbackErrors, DdaUaepassCallbackResponses, EscalateTicketData, EscalateTicketErrors, EscalateTicketResponses, GetCallContextData, GetCallContextErrors, GetCallContextResponses, GetTicketDetailsData, GetTicketDetailsErrors, GetTicketDetailsResponses, HangUpData, HangUpResponses, HealthData, HealthResponses, ListCallerTicketsData, ListCallerTicketsResponses, RecordClosureResponseData, RecordClosureResponseErrors, RecordClosureResponseResponses, TransferCallData, TransferCallResponses, UpdateTicketData, UpdateTicketErrors, UpdateTicketResponses } from './types.gen';
+import type { CreateOperatorSessionData, CreateOperatorSessionErrors, CreateOperatorSessionResponses, CreateTicketData, CreateTicketErrors, CreateTicketResponses, DdaGenesysWebhookData, DdaGenesysWebhookResponses, DdaHealthData, DdaHealthResponses, DdaMistralWebhookData, DdaMistralWebhookResponses, DdaSurveyFormData, DdaSurveyFormErrors, DdaSurveyFormResponses, DdaSurveySubmitData, DdaSurveySubmitErrors, DdaSurveySubmitResponses, DdaUaepassCallbackData, DdaUaepassCallbackErrors, DdaUaepassCallbackResponses, DeleteOperatorSessionData, DeleteOperatorSessionResponses, EscalateTicketData, EscalateTicketErrors, EscalateTicketResponses, GetCallContextData, GetCallContextErrors, GetCallContextResponses, GetOperatorCallData, GetOperatorCallErrors, GetOperatorCallResponses, GetTicketDetailsData, GetTicketDetailsErrors, GetTicketDetailsResponses, HangUpData, HangUpResponses, HealthData, HealthResponses, ListCallerTicketsData, ListCallerTicketsResponses, ListOperatorCallsData, ListOperatorCallsErrors, ListOperatorCallsResponses, RecordClosureResponseData, RecordClosureResponseErrors, RecordClosureResponseResponses, RevealOperatorCallContactData, RevealOperatorCallContactErrors, RevealOperatorCallContactResponses, TransferCallData, TransferCallResponses, UpdateTicketData, UpdateTicketErrors, UpdateTicketResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -25,6 +25,48 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
  * service answers. ``degraded`` when one does not; the response is 200 either way.
  */
 export const health = <ThrowOnError extends boolean = false>(options?: Options<HealthData, ThrowOnError>): RequestResult<HealthResponses, unknown, ThrowOnError> => (options?.client ?? client).get<HealthResponses, unknown, ThrowOnError>({ url: '/api/health', ...options });
+
+/**
+ * List the bounded post-call operator queue
+ *
+ * Returns at most 50 calls that have a WrapupOutbox row, newest first. Filters by `review`, language, and disposition. Review state is `required` for incomplete wrap-up, non-completed ticket intents, failed or pending delivery, or a ServiceNow projection failure; otherwise it is `open`. Ticket projections use at most five concurrent gateway reads. Initial rows never contain full contact details, identity subjects, call-session IDs, OIDC/PKCE or context tokens, webhook secrets, or provider credentials.
+ */
+export const listOperatorCalls = <ThrowOnError extends boolean = false>(options?: Options<ListOperatorCallsData, ThrowOnError>): RequestResult<ListOperatorCallsResponses, ListOperatorCallsErrors, ThrowOnError> => (options?.client ?? client).get<ListOperatorCallsResponses, ListOperatorCallsErrors, ThrowOnError>({ url: '/api/operator/calls', ...options });
+
+/**
+ * Read one post-call review detail
+ *
+ * Returns the grounded summary, consent evidence, Postgres delivery and survey data, and ServiceNow ticket ID, subject, state, informational sentiment, and work notes. The call must have a WrapupOutbox row; a missing call answers a value-free 404. Projection failures mark the detail `required`. Full contact details and all voice, identity, token, webhook, and provider credential material are excluded.
+ */
+export const getOperatorCall = <ThrowOnError extends boolean = false>(options: Options<GetOperatorCallData, ThrowOnError>): RequestResult<GetOperatorCallResponses, GetOperatorCallErrors, ThrowOnError> => (options.client ?? client).get<GetOperatorCallResponses, GetOperatorCallErrors, ThrowOnError>({ url: '/api/operator/calls/{call_id}', ...options });
+
+/**
+ * Reveal full synthetic contact details with an audit event
+ *
+ * Requires the secured operator session and the `x-operator-csrf` header. Appends a `contact_reveal` audit event before returning full name, email, and phone number. The audit contains the operator and call IDs but no revealed values, identity subject, raw tokens, or provider response bodies. Initial queue and detail payloads remain contact-free.
+ */
+export const revealOperatorCallContact = <ThrowOnError extends boolean = false>(options: Options<RevealOperatorCallContactData, ThrowOnError>): RequestResult<RevealOperatorCallContactResponses, RevealOperatorCallContactErrors, ThrowOnError> => (options.client ?? client).post<RevealOperatorCallContactResponses, RevealOperatorCallContactErrors, ThrowOnError>({ url: '/api/operator/calls/{call_id}/contact-reveal', ...options });
+
+/**
+ * Sign out the operator and revoke the server-side session
+ *
+ * Requires the authenticated `dda_operator_session` cookie and the `x-operator-csrf` header matching the session's stored CSRF secret. Revokes the server-side session record so the token can never authenticate again, and clears both the `dda_operator_session` and `dda_operator_csrf` cookies.
+ */
+export const deleteOperatorSession = <ThrowOnError extends boolean = false>(options?: Options<DeleteOperatorSessionData, ThrowOnError>): RequestResult<DeleteOperatorSessionResponses, unknown, ThrowOnError> => (options?.client ?? client).delete<DeleteOperatorSessionResponses, unknown, ThrowOnError>({ url: '/api/operator/session', ...options });
+
+/**
+ * Sign in the synthetic demo operator
+ *
+ * Creates a hashed server-side operator session for the allowlisted `synthetic-operator` identity while the demo is explicitly enabled. Requires a same-origin `Origin` header. Returns the display identity only; the raw session and CSRF tokens are set as `dda_operator_session` (HTTP-only) and `dda_operator_csrf` (readable) cookies, both SameSite=Lax, Path=/, with the configured max age, Secure only on HTTPS.
+ */
+export const createOperatorSession = <ThrowOnError extends boolean = false>(options: Options<CreateOperatorSessionData, ThrowOnError>): RequestResult<CreateOperatorSessionResponses, CreateOperatorSessionErrors, ThrowOnError> => (options.client ?? client).post<CreateOperatorSessionResponses, CreateOperatorSessionErrors, ThrowOnError>({
+    url: '/api/operator/session',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * Claim the stored state, exchange the code, validate the ID token, and finalize

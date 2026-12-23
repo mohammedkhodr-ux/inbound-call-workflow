@@ -129,6 +129,150 @@
         "title": "CallContext",
         "type": "object"
       },
+      "CallDetail": {
+        "properties": {
+          "call_id": {
+            "format": "uuid",
+            "title": "Call Id",
+            "type": "string"
+          },
+          "consent_evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConsentEvidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delivery": {
+            "items": {
+              "$ref": "#/components/schemas/DeliveryEvent"
+            },
+            "title": "Delivery",
+            "type": "array"
+          },
+          "language": {
+            "minLength": 1,
+            "title": "Language",
+            "type": "string"
+          },
+          "review_state": {
+            "enum": [
+              "open",
+              "required"
+            ],
+            "title": "Review State",
+            "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "survey": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SurveyResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tickets": {
+            "items": {
+              "$ref": "#/components/schemas/TicketProjection"
+            },
+            "title": "Tickets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "call_id",
+          "language",
+          "tickets",
+          "delivery",
+          "review_state"
+        ],
+        "title": "CallDetail",
+        "type": "object"
+      },
+      "CallQueueItem": {
+        "properties": {
+          "call_id": {
+            "format": "uuid",
+            "title": "Call Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "delivery_health": {
+            "enum": [
+              "sent",
+              "pending",
+              "failed"
+            ],
+            "title": "Delivery Health",
+            "type": "string"
+          },
+          "disposition": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disposition"
+          },
+          "language": {
+            "minLength": 1,
+            "title": "Language",
+            "type": "string"
+          },
+          "review_state": {
+            "enum": [
+              "open",
+              "required"
+            ],
+            "title": "Review State",
+            "type": "string"
+          },
+          "ticket_count": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticket Count"
+          }
+        },
+        "required": [
+          "call_id",
+          "created_at",
+          "language",
+          "delivery_health",
+          "review_state"
+        ],
+        "title": "CallQueueItem",
+        "type": "object"
+      },
       "CallRecord": {
         "properties": {
           "created_at": {
@@ -267,6 +411,81 @@
         "title": "ClosureResponseRecord",
         "type": "object"
       },
+      "ConsentEvidence": {
+        "properties": {
+          "answer": {
+            "minLength": 1,
+            "title": "Answer",
+            "type": "string"
+          },
+          "question": {
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          },
+          "ticket_id": {
+            "minLength": 1,
+            "title": "Ticket Id",
+            "type": "string"
+          },
+          "turn_index": {
+            "minimum": 0.0,
+            "title": "Turn Index",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ticket_id",
+          "question",
+          "answer",
+          "turn_index"
+        ],
+        "title": "ConsentEvidence",
+        "type": "object"
+      },
+      "ContactDetails": {
+        "description": "The only operator DTO permitted to contain full synthetic contact fields.",
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "full_name": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Name"
+          },
+          "phone_number": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Number"
+          }
+        },
+        "title": "ContactDetails",
+        "type": "object"
+      },
       "ContextExchangeInput": {
         "additionalProperties": false,
         "properties": {
@@ -329,6 +548,50 @@
         "title": "CreateTicketInput",
         "type": "object"
       },
+      "DeliveryEvent": {
+        "properties": {
+          "channel": {
+            "minLength": 1,
+            "title": "Channel",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "delivered_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivered At"
+          },
+          "state": {
+            "minLength": 1,
+            "title": "State",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "state",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "DeliveryEvent",
+        "type": "object"
+      },
       "DependencyStatus": {
         "properties": {
           "configured": {
@@ -383,6 +646,86 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "OperatorSessionInput": {
+        "additionalProperties": false,
+        "properties": {
+          "operator_id": {
+            "minLength": 1,
+            "title": "Operator Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operator_id"
+        ],
+        "title": "OperatorSessionInput",
+        "type": "object"
+      },
+      "OperatorSessionResponse": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "operator_id": {
+            "minLength": 1,
+            "title": "Operator Id",
+            "type": "string"
+          },
+          "role": {
+            "minLength": 1,
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operator_id",
+          "role",
+          "expires_at"
+        ],
+        "title": "OperatorSessionResponse",
+        "type": "object"
+      },
+      "SurveyResponse": {
+        "description": "One caller's feedback; the unique per-call row is inserted atomically.",
+        "properties": {
+          "call_id": {
+            "format": "uuid",
+            "title": "Call Id",
+            "type": "string"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "rating": {
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Rating",
+            "type": "integer"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "call_id",
+          "rating",
+          "submitted_at"
+        ],
+        "title": "SurveyResponse",
         "type": "object"
       },
       "Ticket": {
@@ -449,6 +792,55 @@
           "state"
         ],
         "title": "Ticket",
+        "type": "object"
+      },
+      "TicketProjection": {
+        "properties": {
+          "sentiment": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sentiment"
+          },
+          "state": {
+            "minLength": 1,
+            "title": "State",
+            "type": "string"
+          },
+          "subject": {
+            "minLength": 1,
+            "title": "Subject",
+            "type": "string"
+          },
+          "ticket_id": {
+            "minLength": 1,
+            "title": "Ticket Id",
+            "type": "string"
+          },
+          "work_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Notes"
+          }
+        },
+        "required": [
+          "ticket_id",
+          "subject",
+          "state"
+        ],
+        "title": "TicketProjection",
         "type": "object"
       },
       "UpdateTicketInput": {
@@ -675,6 +1067,250 @@
           }
         },
         "summary": "Report dependency status; always answers 200"
+      }
+    },
+    "/api/operator/calls": {
+      "get": {
+        "description": "Returns at most 50 calls that have a WrapupOutbox row, newest first. Filters by `review`, language, and disposition. Review state is `required` for incomplete wrap-up, non-completed ticket intents, failed or pending delivery, or a ServiceNow projection failure; otherwise it is `open`. Ticket projections use at most five concurrent gateway reads. Initial rows never contain full contact details, identity subjects, call-session IDs, OIDC/PKCE or context tokens, webhook secrets, or provider credentials.",
+        "operationId": "list_operator_calls",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "review",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "open",
+                "required"
+              ],
+              "title": "Review",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 16,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Language"
+            }
+          },
+          {
+            "in": "query",
+            "name": "disposition",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Disposition"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CallQueueItem"
+                  },
+                  "title": "Response List Operator Calls",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List the bounded post-call operator queue",
+        "tags": [
+          "operator"
+        ]
+      }
+    },
+    "/api/operator/calls/{call_id}": {
+      "get": {
+        "description": "Returns the grounded summary, consent evidence, Postgres delivery and survey data, and ServiceNow ticket ID, subject, state, informational sentiment, and work notes. The call must have a WrapupOutbox row; a missing call answers a value-free 404. Projection failures mark the detail `required`. Full contact details and all voice, identity, token, webhook, and provider credential material are excluded.",
+        "operationId": "get_operator_call",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "call_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Call Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read one post-call review detail",
+        "tags": [
+          "operator"
+        ]
+      }
+    },
+    "/api/operator/calls/{call_id}/contact-reveal": {
+      "post": {
+        "description": "Requires the secured operator session and the `x-operator-csrf` header. Appends a `contact_reveal` audit event before returning full name, email, and phone number. The audit contains the operator and call IDs but no revealed values, identity subject, raw tokens, or provider response bodies. Initial queue and detail payloads remain contact-free.",
+        "operationId": "reveal_operator_call_contact",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "call_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Call Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactDetails"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reveal full synthetic contact details with an audit event",
+        "tags": [
+          "operator"
+        ]
+      }
+    },
+    "/api/operator/session": {
+      "delete": {
+        "description": "Requires the authenticated `dda_operator_session` cookie and the `x-operator-csrf` header matching the session's stored CSRF secret. Revokes the server-side session record so the token can never authenticate again, and clears both the `dda_operator_session` and `dda_operator_csrf` cookies.",
+        "operationId": "delete_operator_session",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Sign out the operator and revoke the server-side session",
+        "tags": [
+          "operator"
+        ]
+      },
+      "post": {
+        "description": "Creates a hashed server-side operator session for the allowlisted `synthetic-operator` identity while the demo is explicitly enabled. Requires a same-origin `Origin` header. Returns the display identity only; the raw session and CSRF tokens are set as `dda_operator_session` (HTTP-only) and `dda_operator_csrf` (readable) cookies, both SameSite=Lax, Path=/, with the configured max age, Secure only on HTTPS.",
+        "operationId": "create_operator_session",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperatorSessionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorSessionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sign in the synthetic demo operator",
+        "tags": [
+          "operator"
+        ]
       }
     },
     "/auth/uaepass/callback": {
