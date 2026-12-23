@@ -28,9 +28,11 @@ CSRF_HEADER = "x-operator-csrf"
 
 
 def operator_settings(request: Request) -> Settings:
-    """The app's DDA settings, failing closed when the app was not built with them."""
+    """Return operator demo settings or explicitly injected DDA settings, failing closed."""
 
-    settings = getattr(request.app.state, "settings", None)
+    settings = getattr(request.app.state, "operator_settings", None)
+    if not isinstance(settings, Settings):
+        settings = getattr(request.app.state, "settings", None)
     if not isinstance(settings, Settings):
         raise HTTPException(
             status_code=503, detail="operator sign-in is not configured"

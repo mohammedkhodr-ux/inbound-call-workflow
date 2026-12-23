@@ -16,6 +16,6 @@ def create_app(settings: Settings) -> FastAPI:
     # after they have disabled telemetry (see apps/api/tests/conftest.py).
     from api.main import create_app as scaffold_create_app
 
-    app = scaffold_create_app()
+    app = scaffold_create_app(wire_operator_demo=False)
     app.state.settings = settings
     return app

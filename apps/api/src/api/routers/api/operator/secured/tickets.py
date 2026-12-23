@@ -67,7 +67,9 @@ IdempotencyKey = Annotated[
 
 
 def _servicenow(request: Request) -> ServiceNowGateway:
-    gateway = getattr(request.app.state, "servicenow_gateway", None)
+    gateway = getattr(request.app.state, "operator_servicenow_gateway", None)
+    if not isinstance(gateway, ServiceNowGateway):
+        gateway = getattr(request.app.state, "servicenow_gateway", None)
     if not isinstance(gateway, ServiceNowGateway):
         raise HTTPException(status_code=503, detail="ServiceNow is not configured")
     return gateway
