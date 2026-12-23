@@ -1,6 +1,8 @@
 # DDA Operator Web UI Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+>
+> **Execution note:** `superpowers:subagent-driven-development` is not installed in this session. Fresh generic builder and reviewer subagents are used with the same task and independent-review gates.
 
 **Goal:** Build a bilingual synthetic post-call operator console with audited contact reveals and idempotent ServiceNow notes and escalation.
 
