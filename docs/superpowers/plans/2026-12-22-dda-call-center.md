@@ -254,8 +254,8 @@
 **Files:**
 - Create: `apps/api/tests/test_call_flow.py`, `evals/models.py`, `evals/call_center_cases.jsonl`, `evals/rubrics.md`
 - Create: `docs/deployment.md`, `genesys/architect-flow.md`
-- Modify: `README.md`, `.env.example`, `Makefile`
-- Modify: `apps/api/src/api/routers/dda/auth.py`, `webhooks.py`, `health.py` only to add the missing OpenAPI descriptions.
+- Modify: `README.md`, `.env.example`, `Makefile`, and this plan to record the approved verification scope.
+- Modify: DDA route modules reported by `gen-openapi --check` only to add missing OpenAPI descriptions; no route behavior changes.
 
 **Interfaces:**
 - Consumes: all earlier public interfaces.
@@ -265,7 +265,7 @@
 - [ ] Run `pytest apps/api/tests/test_call_flow.py -q`; expect FAIL before the harness is complete.
 - [ ] Implement the synthetic harness, evaluation rubrics, deployment runbook, Genesys contract, and verification targets without real network calls. Document ServiceNow `sys_id` URL semantics, JWKS rotation handling, the real Genesys transfer destination, and built-in phone-tool versus Call API name-collision behavior as integration-pilot prerequisites, and add the missing whole-app OpenAPI route descriptions.
 - [ ] Run `bun run install-all` and confirm the package.json-pinned Bun toolchain is used.
-- [ ] Run `make verify`, covering full pytest, Ruff, mypy, OpenAPI validation, and Docker build smoke; expect PASS.
+- [ ] Run `make verify`, covering full pytest, Ruff, mypy, OpenAPI validation, and scaffold checks; expect PASS. The user explicitly approved omitting only the Docker build smoke because this unprivileged sandbox cannot start `dockerd` and has no rootless tooling; report Docker as NOT RUN rather than lowering or excluding any other check.
 - [ ] Commit only Task 11 files with `test: add call-center evaluation and pilot runbook`.
 
 ## Final Review and Delivery
