@@ -38,8 +38,8 @@
 ## Task 1: Add the supported frontend scaffold
 
 **Files:**
-- Modify: `.mistral/capabilities.json`, `package.json`, `bun.lock`, `mistral.json`, `uv.lock` if the CLI changes it.
-- Create through the capability CLI: `apps/web/`, `packages/ts/fastapi-tanstack-start/`, `tools/gen-types.sh`, `deploy/docker/Dockerfile.web`, `.agents/skills/tanstack-start/SKILL.md`, `oxlint-configs/tanstack-start.ts`.
+- Modify: `.mistral/capabilities.json`, `package.json`, `bun.lock`, `bunfig.toml`, `mistral.json`, `uv.lock` if the CLI changes it.
+- Create through the capability CLI: `apps/web/`, `packages/ts/fastapi-tanstack-start/`, `tools/gen-types.sh`, `deploy/docker/Dockerfile.web`, `.agents/skills/tanstack-start/SKILL.md`, `oxlint-configs/tanstack-start.ts`, `.mistral/root-contributions.json`.
 - Generate: `apps/api/openapi.json`, `apps/web/src/api/generated/`.
 
 **Interfaces:**
