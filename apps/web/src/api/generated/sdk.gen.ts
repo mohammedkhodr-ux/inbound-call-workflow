@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, type Options as Options2, type RequestResult, type TDataShape, urlSearchParamsBodySerializer } from './client';
 import { client } from './client.gen';
-import type { CreateOperatorSessionData, CreateOperatorSessionErrors, CreateOperatorSessionResponses, CreateTicketData, CreateTicketErrors, CreateTicketResponses, DdaGenesysWebhookData, DdaGenesysWebhookResponses, DdaHealthData, DdaHealthResponses, DdaMistralWebhookData, DdaMistralWebhookResponses, DdaSurveyFormData, DdaSurveyFormErrors, DdaSurveyFormResponses, DdaSurveySubmitData, DdaSurveySubmitErrors, DdaSurveySubmitResponses, DdaUaepassCallbackData, DdaUaepassCallbackErrors, DdaUaepassCallbackResponses, DeleteOperatorSessionData, DeleteOperatorSessionResponses, EscalateTicketData, EscalateTicketErrors, EscalateTicketResponses, GetCallContextData, GetCallContextErrors, GetCallContextResponses, GetOperatorCallData, GetOperatorCallErrors, GetOperatorCallResponses, GetTicketDetailsData, GetTicketDetailsErrors, GetTicketDetailsResponses, HangUpData, HangUpResponses, HealthData, HealthResponses, ListCallerTicketsData, ListCallerTicketsResponses, ListOperatorCallsData, ListOperatorCallsErrors, ListOperatorCallsResponses, RecordClosureResponseData, RecordClosureResponseErrors, RecordClosureResponseResponses, RevealOperatorCallContactData, RevealOperatorCallContactErrors, RevealOperatorCallContactResponses, TransferCallData, TransferCallResponses, UpdateTicketData, UpdateTicketErrors, UpdateTicketResponses } from './types.gen';
+import type { AddOperatorTicketWorkNoteData, AddOperatorTicketWorkNoteErrors, AddOperatorTicketWorkNoteResponses, CreateOperatorSessionData, CreateOperatorSessionErrors, CreateOperatorSessionResponses, CreateTicketData, CreateTicketErrors, CreateTicketResponses, DdaGenesysWebhookData, DdaGenesysWebhookResponses, DdaHealthData, DdaHealthResponses, DdaMistralWebhookData, DdaMistralWebhookResponses, DdaSurveyFormData, DdaSurveyFormErrors, DdaSurveyFormResponses, DdaSurveySubmitData, DdaSurveySubmitErrors, DdaSurveySubmitResponses, DdaUaepassCallbackData, DdaUaepassCallbackErrors, DdaUaepassCallbackResponses, DeleteOperatorSessionData, DeleteOperatorSessionResponses, EscalateOperatorTicketData, EscalateOperatorTicketErrors, EscalateOperatorTicketResponses, EscalateTicketData, EscalateTicketErrors, EscalateTicketResponses, GetCallContextData, GetCallContextErrors, GetCallContextResponses, GetOperatorCallData, GetOperatorCallErrors, GetOperatorCallResponses, GetTicketDetailsData, GetTicketDetailsErrors, GetTicketDetailsResponses, HangUpData, HangUpResponses, HealthData, HealthResponses, ListCallerTicketsData, ListCallerTicketsResponses, ListOperatorCallsData, ListOperatorCallsErrors, ListOperatorCallsResponses, RecordClosureResponseData, RecordClosureResponseErrors, RecordClosureResponseResponses, RevealOperatorCallContactData, RevealOperatorCallContactErrors, RevealOperatorCallContactResponses, TransferCallData, TransferCallResponses, UpdateTicketData, UpdateTicketErrors, UpdateTicketResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -61,6 +61,34 @@ export const deleteOperatorSession = <ThrowOnError extends boolean = false>(opti
  */
 export const createOperatorSession = <ThrowOnError extends boolean = false>(options: Options<CreateOperatorSessionData, ThrowOnError>): RequestResult<CreateOperatorSessionResponses, CreateOperatorSessionErrors, ThrowOnError> => (options.client ?? client).post<CreateOperatorSessionResponses, CreateOperatorSessionErrors, ThrowOnError>({
     url: '/api/operator/session',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Escalate a ticket with an audited idempotent operator reason
+ *
+ * Requires the secured operator session, `x-operator-csrf`, and a 1–255 character `Idempotency-Key`. Strips and validates a 1–500 character reason and commits pending ticket intent and audit state before escalation. The computed `operator:escalation:<header>` key and `[dda-operator:<key>]` marker preserve baseline notes and prevent blind or duplicate retries. Completed keys return their original result; uncertain or conflicting states remain failed/review with the original reason. This route only escalates and never closes a ticket.
+ */
+export const escalateOperatorTicket = <ThrowOnError extends boolean = false>(options: Options<EscalateOperatorTicketData, ThrowOnError>): RequestResult<EscalateOperatorTicketResponses, EscalateOperatorTicketErrors, ThrowOnError> => (options.client ?? client).post<EscalateOperatorTicketResponses, EscalateOperatorTicketErrors, ThrowOnError>({
+    url: '/api/operator/tickets/{ticket_id}/escalations',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Add an audited idempotent ServiceNow work note
+ *
+ * Requires the secured operator session, `x-operator-csrf`, and a 1–255 character `Idempotency-Key`. Strips and validates a 1–4000 character note and 1–500 character reason, then commits pending ticket intent and audit state before the provider write. The computed `operator:work-note:<header>` key and `[dda-operator:<key>]` marker make retries return the original result or reconcile an observed write without duplication; baseline work notes are preserved. Key reuse across calls, tickets, actions, or operators is rejected with a value-free error. This route never closes a ticket.
+ */
+export const addOperatorTicketWorkNote = <ThrowOnError extends boolean = false>(options: Options<AddOperatorTicketWorkNoteData, ThrowOnError>): RequestResult<AddOperatorTicketWorkNoteResponses, AddOperatorTicketWorkNoteErrors, ThrowOnError> => (options.client ?? client).post<AddOperatorTicketWorkNoteResponses, AddOperatorTicketWorkNoteErrors, ThrowOnError>({
+    url: '/api/operator/tickets/{ticket_id}/work-notes',
     ...options,
     headers: {
         'Content-Type': 'application/json',

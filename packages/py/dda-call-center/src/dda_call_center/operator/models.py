@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID, uuid4
 
-from dda_call_center.models import DTO
+from dda_call_center.models import DTO, Ticket
 from pydantic import Field, field_validator
 
 
@@ -35,6 +35,15 @@ class OperatorSessionRecord(DTO):
     @classmethod
     def _revocation_is_aware(cls, value: datetime | None) -> datetime | None:
         return _aware(value) if value is not None else None
+
+
+class OperatorActionResult(DTO):
+    """Public outcome of one audited operator ticket action."""
+
+    idempotency_key: str = Field(min_length=1)
+    action: Literal["work_note", "escalation"]
+    status: Literal["completed", "failed", "review"]
+    ticket: Ticket | None
 
 
 class OperatorAuditEvent(DTO):

@@ -130,12 +130,12 @@
 - Produces: `OperatorTicketService.add_work_note(principal: OperatorPrincipal, call_id: UUID, ticket_id: str, note: str, reason: str, idempotency_key: str) -> OperatorActionResult` and `escalate_ticket(principal: OperatorPrincipal, call_id: UUID, ticket_id: str, reason: str, idempotency_key: str) -> OperatorActionResult`.
 - Produces: repository `get_action`, `create_action_with_audit`, `complete_action`, and `fail_action(idempotency_key, status)`; action creation and completion each commit their ticket intent and audit update atomically, while failure preserves the original operator reason.
 
-- [ ] Write `test_retry_after_provider_success_does_not_duplicate_write`, `test_provider_failure_preserves_review_without_blind_retry`, atomic rollback, blank-reason, cross-call key mismatch, and no-close-route tests; expect FAIL before implementation.
-- [ ] Validate stripped `note` length 1–4000, `reason` length 1–500, and header key length 1–255. Compute `operator:work-note:<header>` or `operator:escalation:<header>` and reject reuse with a different call, ticket, action, or operator.
-- [ ] Implement `[dda-operator:<key>]` markers while preserving baseline work notes. Existing completed keys return their original result; pending/failed keys re-read the ticket and complete an already-applied marked write or enter review on conflict.
-- [ ] Implement CSRF-protected `POST /api/operator/tickets/{ticket_id}/work-notes` and `/escalations` with `WorkNoteInput(call_id, note, reason)` and `EscalationInput(call_id, reason)`, all with `extra="forbid"` and required `Idempotency-Key`.
-- [ ] Regenerate OpenAPI and the typed client. Run both test files, migration checks, Ruff, mypy, and semgrep after staging; expect PASS and no close operation.
-- [ ] Commit `feat: add audited operator ticket actions`.
+- [x] Write `test_retry_after_provider_success_does_not_duplicate_write`, `test_provider_failure_preserves_review_without_blind_retry`, atomic rollback, blank-reason, cross-call key mismatch, and no-close-route tests; expect FAIL before implementation.
+- [x] Validate stripped `note` length 1–4000, `reason` length 1–500, and header key length 1–255. Compute `operator:work-note:<header>` or `operator:escalation:<header>` and reject reuse with a different call, ticket, action, or operator.
+- [x] Implement `[dda-operator:<key>]` markers while preserving baseline work notes. Existing completed keys return their original result; pending/failed keys re-read the ticket and complete an already-applied marked write or enter review on conflict.
+- [x] Implement CSRF-protected `POST /api/operator/tickets/{ticket_id}/work-notes` and `/escalations` with `WorkNoteInput(call_id, note, reason)` and `EscalationInput(call_id, reason)`, all with `extra="forbid"` and required `Idempotency-Key`.
+- [x] Regenerate OpenAPI and the typed client. Run both test files, migration checks, Ruff, mypy, and semgrep after staging; expect PASS and no close operation.
+- [x] Commit `feat: add audited operator ticket actions`.
 
 ## Task 6: Add the bilingual frontend shell and session flow
 

@@ -635,6 +635,28 @@
         "title": "EscalateTicketInput",
         "type": "object"
       },
+      "EscalationInput": {
+        "additionalProperties": false,
+        "properties": {
+          "call_id": {
+            "format": "uuid",
+            "title": "Call Id",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "call_id",
+          "reason"
+        ],
+        "title": "EscalationInput",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -646,6 +668,51 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "OperatorActionResult": {
+        "description": "Public outcome of one audited operator ticket action.",
+        "properties": {
+          "action": {
+            "enum": [
+              "work_note",
+              "escalation"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "completed",
+              "failed",
+              "review"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "ticket": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Ticket"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "action",
+          "status",
+          "ticket"
+        ],
+        "title": "OperatorActionResult",
         "type": "object"
       },
       "OperatorSessionInput": {
@@ -986,6 +1053,35 @@
         "title": "VerifiedIdentity",
         "type": "object"
       },
+      "WorkNoteInput": {
+        "additionalProperties": false,
+        "properties": {
+          "call_id": {
+            "format": "uuid",
+            "title": "Call Id",
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Note",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "call_id",
+          "note",
+          "reason"
+        ],
+        "title": "WorkNoteInput",
+        "type": "object"
+      },
       "api__routers__api__internal__health__HealthResponse": {
         "properties": {
           "deployment": {
@@ -1308,6 +1404,138 @@
           }
         },
         "summary": "Sign in the synthetic demo operator",
+        "tags": [
+          "operator"
+        ]
+      }
+    },
+    "/api/operator/tickets/{ticket_id}/escalations": {
+      "post": {
+        "description": "Requires the secured operator session, `x-operator-csrf`, and a 1\u2013255 character `Idempotency-Key`. Strips and validates a 1\u2013500 character reason and commits pending ticket intent and audit state before escalation. The computed `operator:escalation:<header>` key and `[dda-operator:<key>]` marker preserve baseline notes and prevent blind or duplicate retries. Completed keys return their original result; uncertain or conflicting states remain failed/review with the original reason. This route only escalates and never closes a ticket.",
+        "operationId": "escalate_operator_ticket",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "maxLength": 255,
+              "minLength": 1,
+              "title": "Ticket Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 255,
+              "minLength": 1,
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EscalationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorActionResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Escalate a ticket with an audited idempotent operator reason",
+        "tags": [
+          "operator"
+        ]
+      }
+    },
+    "/api/operator/tickets/{ticket_id}/work-notes": {
+      "post": {
+        "description": "Requires the secured operator session, `x-operator-csrf`, and a 1\u2013255 character `Idempotency-Key`. Strips and validates a 1\u20134000 character note and 1\u2013500 character reason, then commits pending ticket intent and audit state before the provider write. The computed `operator:work-note:<header>` key and `[dda-operator:<key>]` marker make retries return the original result or reconcile an observed write without duplication; baseline work notes are preserved. Key reuse across calls, tickets, actions, or operators is rejected with a value-free error. This route never closes a ticket.",
+        "operationId": "add_operator_ticket_work_note",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "maxLength": 255,
+              "minLength": 1,
+              "title": "Ticket Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 255,
+              "minLength": 1,
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkNoteInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorActionResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add an audited idempotent ServiceNow work note",
         "tags": [
           "operator"
         ]

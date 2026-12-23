@@ -357,6 +357,20 @@ export type EscalateTicketInput = {
 };
 
 /**
+ * EscalationInput
+ */
+export type EscalationInput = {
+    /**
+     * Call Id
+     */
+    call_id: string;
+    /**
+     * Reason
+     */
+    reason: string;
+};
+
+/**
  * HTTPValidationError
  */
 export type HttpValidationError = {
@@ -364,6 +378,27 @@ export type HttpValidationError = {
      * Detail
      */
     detail?: Array<ValidationError>;
+};
+
+/**
+ * OperatorActionResult
+ *
+ * Public outcome of one audited operator ticket action.
+ */
+export type OperatorActionResult = {
+    /**
+     * Action
+     */
+    action: 'work_note' | 'escalation';
+    /**
+     * Idempotency Key
+     */
+    idempotency_key: string;
+    /**
+     * Status
+     */
+    status: 'completed' | 'failed' | 'review';
+    ticket: Ticket | null;
 };
 
 /**
@@ -548,6 +583,24 @@ export type VerifiedIdentity = {
      * Subject
      */
     subject: string;
+};
+
+/**
+ * WorkNoteInput
+ */
+export type WorkNoteInput = {
+    /**
+     * Call Id
+     */
+    call_id: string;
+    /**
+     * Note
+     */
+    note: string;
+    /**
+     * Reason
+     */
+    reason: string;
 };
 
 /**
@@ -740,6 +793,78 @@ export type CreateOperatorSessionResponses = {
 };
 
 export type CreateOperatorSessionResponse = CreateOperatorSessionResponses[keyof CreateOperatorSessionResponses];
+
+export type EscalateOperatorTicketData = {
+    body: EscalationInput;
+    headers: {
+        /**
+         * Idempotency-Key
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        /**
+         * Ticket Id
+         */
+        ticket_id: string;
+    };
+    query?: never;
+    url: '/api/operator/tickets/{ticket_id}/escalations';
+};
+
+export type EscalateOperatorTicketErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type EscalateOperatorTicketError = EscalateOperatorTicketErrors[keyof EscalateOperatorTicketErrors];
+
+export type EscalateOperatorTicketResponses = {
+    /**
+     * Successful Response
+     */
+    200: OperatorActionResult;
+};
+
+export type EscalateOperatorTicketResponse = EscalateOperatorTicketResponses[keyof EscalateOperatorTicketResponses];
+
+export type AddOperatorTicketWorkNoteData = {
+    body: WorkNoteInput;
+    headers: {
+        /**
+         * Idempotency-Key
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        /**
+         * Ticket Id
+         */
+        ticket_id: string;
+    };
+    query?: never;
+    url: '/api/operator/tickets/{ticket_id}/work-notes';
+};
+
+export type AddOperatorTicketWorkNoteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type AddOperatorTicketWorkNoteError = AddOperatorTicketWorkNoteErrors[keyof AddOperatorTicketWorkNoteErrors];
+
+export type AddOperatorTicketWorkNoteResponses = {
+    /**
+     * Successful Response
+     */
+    200: OperatorActionResult;
+};
+
+export type AddOperatorTicketWorkNoteResponse = AddOperatorTicketWorkNoteResponses[keyof AddOperatorTicketWorkNoteResponses];
 
 export type DdaUaepassCallbackData = {
     body?: never;
