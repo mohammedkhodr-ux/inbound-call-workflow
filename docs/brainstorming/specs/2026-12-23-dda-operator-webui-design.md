@@ -98,13 +98,13 @@ flowchart TB
 | Component | Responsibility |
 |---|---|
 | `apps/web` | `mistralai-capabilities/frontend/tanstack-start` 0.1.102 frontend using React, TypeScript, TanStack Query, and Tailwind, with bilingual rendering, queue and detail views, and accessible operator interactions. |
-| FastAPI operator routes | Same-origin `/operator/api/*` endpoints, session and role validation, CSRF checks, explicit response DTOs. |
+| FastAPI operator routes | Same-origin `/api/operator/*` endpoints, session and role validation, CSRF checks, explicit response DTOs. |
 | Operator read models | Query existing call, wrap-up, ticket-action, notification, and survey records without exposing internal credentials. |
 | `operator_audit_events` | Append-only record of contact reveals and operator ticket actions. |
 | Operator ticket service | Validate reason and role, persist pending action and audit intent, invoke the gateway with a stable idempotency key, and persist the result. |
 | ServiceNow gateway | Existing injectable boundary; the synthetic demo uses the in-memory mock. |
 
-The supported Mistral Apps web module and local gateway serve the frontend, while FastAPI provides `/operator/api/*` through the same gateway origin. This approved amendment replaces the initial custom Vite and FastAPI-static-serving approach and follows the repository requirement to use installed capabilities rather than hand-assemble their wiring. The browser never calls the voice-agent Call API directly.
+The supported Mistral Apps web module and local gateway serve the frontend, while FastAPI provides `/api/operator/*` through the same gateway origin. This approved amendment replaces the initial custom Vite and FastAPI-static-serving approach and follows the repository requirement to use installed capabilities rather than hand-assemble their wiring. A second approved normalization moved the operator prefix from `/operator/api/*` to `/api/operator/*` because the supported gateway reserves `/api` for FastAPI and `/` for the web module. The browser never calls the voice-agent Call API directly.
 
 ## 4. Frontend design
 
@@ -119,17 +119,17 @@ A language selector switches all operator copy between English and Arabic. Arabi
 
 ## 5. Operator API contracts
 
-All routes except `POST /operator/api/session` require a valid operator session and role. Mutating routes require CSRF protection. Ticket mutations require an `Idempotency-Key` header.
+All routes except `POST /api/operator/session` require a valid operator session and role. Mutating routes require CSRF protection. Ticket mutations require an `Idempotency-Key` header.
 
 | Method and path | Purpose | Required input |
 |---|---|---|
-| `POST /operator/api/session` | Create a synthetic demo operator session. | Synthetic demo operator identity only. |
-| `DELETE /operator/api/session` | End the operator session. | None. |
-| `GET /operator/api/calls` | List and filter the post-call queue. | Optional review, language, and disposition filters. |
-| `GET /operator/api/calls/{call_id}` | Read call-review context without full contact details. | Call ID. |
-| `POST /operator/api/calls/{call_id}/contact-reveal` | Return full synthetic contact details and append an audit event. | Call ID. |
-| `POST /operator/api/tickets/{ticket_id}/work-notes` | Add a ServiceNow work note. | `call_id`, non-empty `note`, non-empty `reason`, idempotency key. |
-| `POST /operator/api/tickets/{ticket_id}/escalations` | Escalate a ticket. | `call_id`, non-empty `reason`, idempotency key. |
+| `POST /api/operator/session` | Create a synthetic demo operator session. | Synthetic demo operator identity only. |
+| `DELETE /api/operator/session` | End the operator session. | None. |
+| `GET /api/operator/calls` | List and filter the post-call queue. | Optional review, language, and disposition filters. |
+| `GET /api/operator/calls/{call_id}` | Read call-review context without full contact details. | Call ID. |
+| `POST /api/operator/calls/{call_id}/contact-reveal` | Return full synthetic contact details and append an audit event. | Call ID. |
+| `POST /api/operator/tickets/{ticket_id}/work-notes` | Add a ServiceNow work note. | `call_id`, non-empty `note`, non-empty `reason`, idempotency key. |
+| `POST /api/operator/tickets/{ticket_id}/escalations` | Escalate a ticket. | `call_id`, non-empty `reason`, idempotency key. |
 
 There is no operator close-ticket route.
 
