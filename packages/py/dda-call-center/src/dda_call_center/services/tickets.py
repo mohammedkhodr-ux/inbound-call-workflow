@@ -195,6 +195,30 @@ class TicketService:
         await self._require_ownership(identity, ticket_id)
         return await self._servicenow.escalate_ticket(ticket_id, reason)
 
+    async def update_with_identity(
+        self,
+        ticket_id: str,
+        request: TicketUpdate,
+        *,
+        identity: VerifiedIdentity,
+    ) -> Ticket:
+        """Post-call update with the same verified-ownership guard; state still cannot change."""
+
+        if request.state is not None:
+            raise TicketActionNotAllowedError(
+                "ticket state changes are not allowed through update"
+            )
+        await self._require_ownership(identity, ticket_id)
+        return await self._servicenow.update_ticket(ticket_id, request)
+
+    async def escalate_with_identity(
+        self, ticket_id: str, reason: str, *, identity: VerifiedIdentity
+    ) -> Ticket:
+        """Post-call escalation with verified ownership and no implicit closure."""
+
+        await self._require_ownership(identity, ticket_id)
+        return await self._servicenow.escalate_ticket(ticket_id, reason)
+
     async def close_with_consent(
         self,
         ticket_id: str,

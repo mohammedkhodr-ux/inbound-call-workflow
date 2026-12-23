@@ -25,6 +25,15 @@ class CallRecord(CallCreate):
     ended_at: datetime | None = None
 
 
+class AcceptedWebhook(DTO):
+    """The fast webhook acknowledgement; wrap-up runs outside the request path."""
+
+    status: str = Field(default="accepted", min_length=1)
+    duplicate: bool = False
+    call_id: UUID | None = None
+    disposition: str = Field(default="pending", min_length=1)
+
+
 class WebhookEventCreate(DTO):
     provider: str = Field(min_length=1)
     event: str = Field(min_length=1)
@@ -97,6 +106,49 @@ class TranscriptTurn(DTO):
     speaker: str = Field(min_length=1)
     text: str
     timestamp: datetime | None = None
+
+
+class SummaryEvidence(DTO):
+    """An exact quote selected from one transcript turn by a structured model."""
+
+    turn_index: int = Field(ge=0)
+    quote: str = Field(min_length=1, max_length=4000)
+
+
+class CallSummaryPrediction(DTO):
+    """Structured model output; prose and outcomes are deliberately not model-controlled."""
+
+    ticket_id: str | None = Field(default=None, min_length=1)
+    evidence: list[SummaryEvidence] = Field(min_length=1, max_length=12)
+
+
+class NotificationDispatch(DTO):
+    """Task 10's notification boundary. Task 9 returns this but never sends it."""
+
+    call_id: UUID
+    summary: CallSummary
+    disposition: str = Field(min_length=1)
+
+
+class WrapupInput(DTO):
+    """Durable workflow input. A null transcript triggers Mistral session retrieval."""
+
+    call_id: UUID
+    transcript: list[TranscriptTurn] | None = None
+
+
+class WrapupResult(DTO):
+    """Final call disposition returned to Genesys and persisted for retry idempotency."""
+
+    call_id: UUID
+    disposition: str = Field(min_length=1)
+    ticket_action: str | None = Field(default=None, min_length=1)
+    ticket_id: str | None = Field(default=None, min_length=1)
+    review_required: bool = False
+    summary: CallSummary | None = None
+    consent_evidence: ConsentEvidence | None = None
+    notification_dispatch: NotificationDispatch | None = None
+    reason: str | None = Field(default=None, min_length=1)
 
 
 class DeliveryResult(DTO):

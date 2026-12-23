@@ -22,8 +22,17 @@ from dda_call_center.adapters.genesys import (
     GenesysAdapter,
     GenesysConfigurationError,
 )
+from dda_call_center.adapters.mistral import (
+    MISTRAL_SIGNATURE_HEADER,
+    MistralConfigurationError,
+)
 from dda_call_center.db import get_session
-from dda_call_center.models import CallRecord, SmsMessage, WebhookEventCreate
+from dda_call_center.models import (
+    AcceptedWebhook,
+    CallRecord,
+    SmsMessage,
+    WebhookEventCreate,
+)
 from dda_call_center.repositories import CallRepository
 from dda_call_center.services.authentication import (
     AuthConfigurationError,
@@ -35,6 +44,14 @@ from dda_call_center.services.calls import CallService
 from dda_call_center.services.oidc_state_store import (
     OIDCStateExistsError,
     OIDCStateStoreError,
+)
+from dda_call_center.services.wrapup import (
+    DurableWrapupEnqueuer,
+    InvalidMistralSignature,
+    MalformedMistralWebhook,
+    WrapupEnqueueError,
+    WrapupEnqueuer,
+    handle_mistral_webhook,
 )
 from env.dda_call_center import Settings
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -65,6 +82,15 @@ def _notification_gateway(request: Request) -> NotificationGateway:
     if not isinstance(gateway, NotificationGateway):
         raise HTTPException(status_code=503, detail="SMS delivery is not configured")
     return gateway
+
+
+def _wrapup_enqueuer(request: Request) -> WrapupEnqueuer:
+    enqueuer = getattr(request.app.state, "wrapup_enqueuer", None)
+    return (
+        enqueuer
+        if isinstance(enqueuer, WrapupEnqueuer)
+        else DurableWrapupEnqueuer()
+    )
 
 
 async def _record_rejected_signature(session: AsyncSession, raw_body: bytes) -> None:
@@ -162,3 +188,39 @@ async def genesys_webhook(
     except GatewayError:
         raise HTTPException(status_code=502, detail="SMS delivery failed") from None
     return call
+
+
+@router.post(
+    "/mistral",
+    operation_id="dda_mistral_webhook",
+    summary="Verify and deduplicate a Mistral call event, then enqueue durable wrap-up",
+    status_code=202,
+)
+async def mistral_webhook(
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> AcceptedWebhook:
+    raw_body = await request.body()
+    try:
+        return await handle_mistral_webhook(
+            raw_body,
+            request.headers.get(MISTRAL_SIGNATURE_HEADER, ""),
+            settings=_settings(request),
+            session=session,
+            enqueuer=_wrapup_enqueuer(request),
+        )
+    except InvalidMistralSignature:
+        raise HTTPException(status_code=401, detail="Invalid webhook signature") from None
+    except MalformedMistralWebhook:
+        raise HTTPException(status_code=400, detail="Malformed Mistral webhook") from None
+    except MistralConfigurationError:
+        raise HTTPException(
+            status_code=503, detail="Mistral webhook intake is not configured"
+        ) from None
+    except WrapupEnqueueError:
+        raise HTTPException(
+            status_code=503, detail="Durable wrap-up could not be enqueued"
+        ) from None
+    except SQLAlchemyError:
+        await session.rollback()
+        raise HTTPException(status_code=500, detail="Webhook storage failed") from None

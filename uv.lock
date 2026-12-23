@@ -2670,6 +2670,7 @@ name = "workflows-app"
 version = "0.1.0"
 source = { editable = "apps/worker" }
 dependencies = [
+    { name = "dda-call-center" },
     { name = "env" },
     { name = "mistralai" },
     { name = "mistralai-workflows", extra = ["mistralai"] },
@@ -2687,6 +2688,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "dda-call-center", editable = "packages/py/dda-call-center" },
     { name = "env", editable = "packages/py/env" },
     { name = "mistralai", specifier = ">=3.6.0" },
     { name = "mistralai-workflows", extras = ["mistralai"], specifier = ">=4.0.2,<5.0.0" },

@@ -9,6 +9,7 @@ dependencies = [
     "mistralai-workflows[mistralai]>=4.0.2,<5.0.0",
     "pydantic>=2.14.1",
     "structlog>=25.5.0",
+    "dda-call-center",
 ]
 
 [dependency-groups]
@@ -38,6 +39,7 @@ module-name = "worker"
 [tool.uv.sources]
 utils = { workspace = true }
 env = { workspace = true }
+dda-call-center = { workspace = true }
 
 # Unlike `agent` and `mcp`, no `[tool.ty.src] exclude` for the workflows other capabilities vendor
 # into `src/worker/`: without `code-quality`, this is the only type check they get.
