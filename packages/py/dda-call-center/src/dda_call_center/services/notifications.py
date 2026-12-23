@@ -38,9 +38,14 @@ from db import get_session_maker, metadata
 from db.models.dda_call_center import Call
 from db.models.dda_call_center import Notification
 from db.models.dda_call_center import SurveyResponse as SurveyResponseRow
-from dda_call_center.adapters.base import GatewayError, NotificationGateway
+from dda_call_center.adapters.base import (
+    GatewayError,
+    GatewayResponseError,
+    NotificationGateway,
+)
 from dda_call_center.adapters.notifications import (
     NotificationAdapter,
+    NotificationConfigurationError,
     NotificationPermanentError,
     NotificationReadBack,
 )
@@ -73,7 +78,12 @@ _PENDING = "pending"
 _SKIPPED = "skipped"
 _FAILED = "failed"
 _DELIVERED_STATES = frozenset({"sent", "delivered", "completed"})
-_TERMINAL_STATES = _DELIVERED_STATES | {_SKIPPED, _FAILED}
+"""Channels every call notification covers, in dispatch order."""
+
+NOTIFICATION_CHANNELS: tuple[str, ...] = (_EMAIL, _SMS)
+"""Delivery states that are final: recorded, never resent, never overwritten."""
+
+TERMINAL_DELIVERY_STATES = _DELIVERED_STATES | {_SKIPPED, _FAILED}
 _DEFAULT_MAX_ATTEMPTS = 3
 _MAX_COMMENT_LENGTH = 2000
 _ALLOWED_CONTROL_CHARACTERS = frozenset("\t\n\r")
@@ -254,6 +264,53 @@ class NotificationRepository:
         return _notification_record(row)
 
 
+class SessionNotificationStore:
+    """Production :class:`NotificationStore`: every operation runs in its own session.
+
+    A service built on this store can live for the process lifetime — the long-running
+    reconciler never holds a session between operations and never accumulates session state.
+    """
+
+    def __init__(self, sessions: async_sessionmaker[AsyncSession]) -> None:
+        self._sessions = sessions
+
+    async def get_identity(self, call_id: UUID) -> VerifiedIdentity | None:
+        async with self._sessions() as session:
+            return await NotificationRepository(session).get_identity(call_id)
+
+    async def get_by_key(
+        self, call_id: UUID, idempotency_key: str
+    ) -> NotificationRecord | None:
+        async with self._sessions() as session:
+            return await NotificationRepository(session).get_by_key(
+                call_id, idempotency_key
+            )
+
+    async def ensure_pending(
+        self, call_id: UUID, channel: str, idempotency_key: str, template_version: str
+    ) -> tuple[NotificationRecord, bool]:
+        async with self._sessions() as session:
+            return await NotificationRepository(session).ensure_pending(
+                call_id, channel, idempotency_key, template_version
+            )
+
+    async def record_skipped(
+        self, call_id: UUID, channel: str, idempotency_key: str, template_version: str
+    ) -> NotificationRecord:
+        async with self._sessions() as session:
+            return await NotificationRepository(session).record_skipped(
+                call_id, channel, idempotency_key, template_version
+            )
+
+    async def complete(
+        self, call_id: UUID, idempotency_key: str, delivery: DeliveryResult
+    ) -> NotificationRecord:
+        async with self._sessions() as session:
+            return await NotificationRepository(session).complete(
+                call_id, idempotency_key, delivery
+            )
+
+
 class SurveyRepository:
     """Postgres survey store; the unique per-call row decides concurrent winners atomically."""
 
@@ -432,7 +489,7 @@ async def _send_channel(
 ) -> DeliveryResult:
     idempotency_key = notification_key(call_id, channel)
     existing = await store.get_by_key(call_id, idempotency_key)
-    if existing is not None and existing.delivery_state in _TERMINAL_STATES:
+    if existing is not None and existing.delivery_state in TERMINAL_DELIVERY_STATES:
         # Delivered, skipped, or failed: the recorded outcome stands; never resend or overwrite.
         return _recorded_result(channel, idempotency_key, existing)
 
@@ -470,7 +527,7 @@ async def _send_channel(
                 max_attempts,
             )
         existing = record
-        if existing.delivery_state in _TERMINAL_STATES:
+        if existing.delivery_state in TERMINAL_DELIVERY_STATES:
             return _recorded_result(channel, idempotency_key, existing)
 
     # A pre-existing pending intent means a previous attempt may already have reached the
@@ -638,18 +695,51 @@ async def submit_survey(
         return await _submit_survey(call_id, rating, normalized, owned)
 
 
+class _ChannelGateways:
+    """Routes each channel to its own gateway when email and SMS use different providers.
+
+    Read-back delegates per channel; a channel whose gateway cannot prove prior delivery raises
+    a value-free :class:`GatewayError`, which the service treats as preserve-for-review.
+    """
+
+    def __init__(self, email: NotificationGateway, sms: NotificationGateway) -> None:
+        self._email = email
+        self._sms = sms
+
+    async def send_email(
+        self, message: EmailMessage, idempotency_key: str
+    ) -> DeliveryResult:
+        return await self._email.send_email(message, idempotency_key)
+
+    async def send_sms(self, message: SmsMessage, idempotency_key: str) -> DeliveryResult:
+        return await self._sms.send_sms(message, idempotency_key)
+
+    async def get_email_delivery(self, idempotency_key: str) -> DeliveryResult | None:
+        read_back = getattr(self._email, "get_email_delivery", None)
+        if read_back is None:
+            raise GatewayResponseError("email delivery read-back is not supported")
+        return await read_back(idempotency_key)
+
+    async def get_sms_delivery(self, idempotency_key: str) -> DeliveryResult | None:
+        read_back = getattr(self._sms, "get_sms_delivery", None)
+        if read_back is None:
+            raise GatewayResponseError("SMS delivery read-back is not supported")
+        return await read_back(idempotency_key)
+
+
 class NotificationService:
     """Task 10 implementation of the Task 9 `NotificationDispatcher` boundary.
 
     Later workflow or reconciler calls hand over the `NotificationDispatch` returned by wrap-up,
     and every channel goes through the same idempotent `send_call_notifications` path. The survey
     URL is the configured absolute base URL plus a freshly signed, expiring token; it carries no
-    credentials or PII.
+    credentials or PII. The store boundary lets the service run on a single session (tests) or on
+    per-operation sessions (:class:`SessionNotificationStore`, production).
     """
 
     def __init__(
         self,
-        sessions: async_sessionmaker[AsyncSession],
+        store: NotificationStore,
         *,
         gateway: NotificationGateway,
         survey_base_url: str,
@@ -657,7 +747,7 @@ class NotificationService:
     ) -> None:
         if max_attempts < 1:
             raise ValueError("max_attempts must be at least 1")
-        self._sessions = sessions
+        self._store = store
         self._gateway = gateway
         self._survey_base_url = require_absolute_uri(survey_base_url).rstrip("/")
         self._max_attempts = max_attempts
@@ -667,15 +757,35 @@ class NotificationService:
             f"{self._survey_base_url}/survey/"
             f"{sign_survey_token(notification.call_id)}"
         )
-        async with self._sessions() as session:
-            await send_call_notifications(
-                notification.call_id,
-                notification.summary,
-                survey_url,
-                gateway=self._gateway,
-                session=session,
-                max_attempts=self._max_attempts,
-            )
+        await send_call_notifications(
+            notification.call_id,
+            notification.summary,
+            survey_url,
+            gateway=self._gateway,
+            store=self._store,
+            max_attempts=self._max_attempts,
+        )
+
+
+def build_notification_service(
+    settings: Settings,
+    store: NotificationStore,
+    email: NotificationGateway,
+    sms: NotificationGateway,
+) -> NotificationService:
+    """Compose the production notification service; fails closed on missing configuration.
+
+    `settings.survey_base_url` must be the absolute production base URL (validated at settings
+    parse and again here): an unset value raises a value-free configuration error rather than
+    emitting a broken survey link. When email and SMS use different providers, each channel is
+    routed to its own gateway.
+    """
+
+    base_url = settings.survey_base_url
+    if base_url is None:
+        raise NotificationConfigurationError("survey base URL is not configured")
+    gateway = email if email is sms else _ChannelGateways(email, sms)
+    return NotificationService(store, gateway=gateway, survey_base_url=base_url)
 
 
 def _implements_task9_dispatcher(service: NotificationService) -> NotificationDispatcher:

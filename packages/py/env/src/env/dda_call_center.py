@@ -71,6 +71,9 @@ class Settings(BaseEnv):
     servicenow_username: str | None = None
     servicenow_table: str | None = None
     servicenow_sentiment_field: str | None = None
+    # The absolute production base URL the signed survey links are built from (plan task 10).
+    # Unset or relative values fail notification wiring closed rather than emitting a broken link.
+    survey_base_url: str | None = None
 
     @field_validator(
         "oidc_redirect_uri",
@@ -79,6 +82,7 @@ class Settings(BaseEnv):
         "uaepass_issuer",
         "uaepass_jwks_endpoint",
         "servicenow_instance_url",
+        "survey_base_url",
     )
     @classmethod
     def _absolute_uris(cls, value: str | None) -> str | None:

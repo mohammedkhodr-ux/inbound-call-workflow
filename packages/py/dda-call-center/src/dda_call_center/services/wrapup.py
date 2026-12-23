@@ -12,7 +12,7 @@ import json
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 from uuid import UUID
 
 from db import get_session_maker
@@ -120,10 +120,31 @@ class _PostgresWebhookRepository:
         return await self._calls.record_webhook(event)
 
 
+@runtime_checkable
 class NotificationDispatcher(Protocol):
     """Task 10 boundary. Task 9 returns a dispatch DTO and never calls a transport."""
 
     async def dispatch(self, notification: NotificationDispatch) -> None: ...
+
+
+_notification_dispatcher_factory: Callable[[], NotificationDispatcher] | None = None
+
+
+def configure_notification_dispatcher(
+    factory: Callable[[], NotificationDispatcher] | None,
+) -> None:
+    """Register the production dispatcher; tests inject dispatchers into the reconciler directly."""
+
+    global _notification_dispatcher_factory
+    _notification_dispatcher_factory = factory
+
+
+def get_configured_notification_dispatcher() -> NotificationDispatcher | None:
+    """The registered production dispatcher, or None when wiring has not registered one."""
+
+    if _notification_dispatcher_factory is None:
+        return None
+    return _notification_dispatcher_factory()
 
 
 class ExtractiveSummaryModel:

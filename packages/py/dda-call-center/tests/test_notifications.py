@@ -37,7 +37,9 @@ from dda_call_center.services.notifications import (
     DuplicateSurveyResponseError,
     NotificationRepository,
     NotificationService,
+    SessionNotificationStore,
     SurveyValidationError,
+    build_notification_service,
     send_call_notifications,
     submit_survey,
 )
@@ -45,7 +47,8 @@ from dda_call_center.templates import email as email_templates
 from dda_call_center.templates import resolve_language
 from dda_call_center.templates import sms as sms_templates
 from dda_call_center.tokens import InvalidTokenError, sign_survey_token, verify_survey_token
-from env.dda_call_center import Settings
+from env.dda_call_center import Settings, SettingsError
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -657,7 +660,7 @@ async def test_read_back_proving_no_prior_delivery_allows_send_with_the_same_key
 
 
 @pytest.mark.asyncio
-async def test_notification_service_dispatches_the_task9_boundary_idempotently(
+async def test_build_notification_service_dispatches_the_task9_boundary_idempotently(
     database_url: str,
     sessions: async_sessionmaker[AsyncSession],
     monkeypatch: pytest.MonkeyPatch,
@@ -668,8 +671,11 @@ async def test_notification_service_dispatches_the_task9_boundary_idempotently(
         sessions, call.id, email="synthetic@example.invalid", phone="+971500000000"
     )
     gateway = FakeNotificationGateway()
-    service = NotificationService(
-        sessions, gateway=gateway, survey_base_url=SURVEY_BASE_URL
+    service = build_notification_service(
+        Settings(survey_base_url=SURVEY_BASE_URL),
+        SessionNotificationStore(sessions),
+        gateway,
+        gateway,
     )
     dispatch = NotificationDispatch(
         call_id=call.id, summary=EN_SUMMARY, disposition="closed"
@@ -692,6 +698,58 @@ async def test_notification_service_dispatches_the_task9_boundary_idempotently(
     await service.dispatch(dispatch)
     assert len(gateway.email_calls) == 1
     assert len(gateway.sms_calls) == 1
+
+
+# --- Production settings wiring -------------------------------------------------
+
+
+def test_relative_survey_base_url_fails_closed_at_settings_parse(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("MISTRAL_SECRETS_ENABLED", "false")
+    with pytest.raises(ValidationError):
+        Settings(survey_base_url="/survey")
+
+    monkeypatch.setenv("SURVEY_BASE_URL", "/survey")
+    with pytest.raises(SettingsError) as error:
+        Settings.from_env()
+    assert "survey_base_url" in str(error.value)
+    assert "/survey" not in str(error.value)
+
+
+@pytest.mark.asyncio
+async def test_build_notification_service_fails_closed_without_a_survey_base_url(
+    database_url: str,
+    sessions: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("SURVEY_BASE_URL", raising=False)
+    settings = Settings()
+    assert settings.survey_base_url is None
+    gateway = FakeNotificationGateway()
+
+    with pytest.raises(NotificationConfigurationError) as error:
+        build_notification_service(
+            settings, SessionNotificationStore(sessions), gateway, gateway
+        )
+    assert SURVEY_BASE_URL not in str(error.value)
+
+
+@pytest.mark.asyncio
+async def test_build_notification_service_returns_a_task9_dispatcher(
+    database_url: str, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    from dda_call_center.services.wrapup import NotificationDispatcher
+
+    service = build_notification_service(
+        Settings(survey_base_url=SURVEY_BASE_URL),
+        SessionNotificationStore(sessions),
+        MockNotificationGateway(),
+        MockNotificationGateway(),
+    )
+
+    assert isinstance(service, NotificationService)
+    assert isinstance(service, NotificationDispatcher)
 
 
 # --- Survey submission ---------------------------------------------------------

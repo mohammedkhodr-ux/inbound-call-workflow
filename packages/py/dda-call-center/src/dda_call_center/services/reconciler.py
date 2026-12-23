@@ -18,11 +18,21 @@ from dda_call_center.models import (
     WrapupResult,
 )
 from dda_call_center.repositories import CallRepository
+from dda_call_center.services.notifications import (
+    NOTIFICATION_CHANNELS,
+    TERMINAL_DELIVERY_STATES,
+    NotificationRepository,
+    notification_key,
+)
 from dda_call_center.services.outbox import (
     StaleClaimError,
     WrapupOutboxRepository,
 )
-from dda_call_center.services.wrapup import WRAPUP_WORKFLOW_NAME
+from dda_call_center.services.wrapup import (
+    WRAPUP_WORKFLOW_NAME,
+    NotificationDispatcher,
+    get_configured_notification_dispatcher,
+)
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 _RUNNING_STATES = frozenset({"RUNNING", "RETRYING_AFTER_ERROR"})
@@ -132,6 +142,7 @@ class WrapupReconciler:
         now: Callable[[], datetime],
         lease_duration: timedelta = timedelta(seconds=30),
         max_attempts: int = 3,
+        notifications: NotificationDispatcher | None = None,
     ) -> None:
         self._sessions = sessions
         self._executions = executions
@@ -139,6 +150,7 @@ class WrapupReconciler:
         self._now = now
         self._lease_duration = lease_duration
         self._max_attempts = max_attempts
+        self._notifications = notifications
 
     def _outbox(self, session: AsyncSession) -> WrapupOutboxRepository:
         return WrapupOutboxRepository(
@@ -189,6 +201,9 @@ class WrapupReconciler:
             result = self._decode_result(execution.result, claim.call_id)
             result = await self._persist_result(claim, result)
             notification = await self._deliver_genesys(claim, result)
+            # Task 10 boundary: notifications dispatch after Genesys delivery and before
+            # outbox completion, through the same idempotent service the workflow uses.
+            await self._dispatch_notifications(result)
             async with self._sessions() as session:
                 calls = CallRepository(session)
                 persisted = await calls.get_wrapup_result(claim.call_id)
@@ -197,6 +212,7 @@ class WrapupReconciler:
                     raise RuntimeError("wrap-up result or delivery is missing")
                 if current_notification.delivery_state not in _DELIVERED_STATES:
                     raise RuntimeError("wrap-up delivery is not complete")
+                await self._require_notifications_settled(session, claim.call_id, result)
                 await self._outbox(session).save_result(claim, persisted)
                 await self._outbox(session).complete(claim)
             return ReconcileResult(
@@ -278,6 +294,40 @@ class WrapupReconciler:
             return await CallRepository(session).complete_notification(
                 claim.call_id, key, delivery
             )
+
+    async def _dispatch_notifications(self, result: WrapupResult) -> None:
+        """Dispatch the Task 10 boundary; fail closed when a dispatch exists but is unwired.
+
+        Review outcomes carry no dispatch and skip this. A dispatch with no configured
+        dispatcher raises into the bounded retry/failed-review rules rather than completing
+        silently without notifications.
+        """
+
+        dispatch = result.notification_dispatch
+        if dispatch is None:
+            return
+        dispatcher = self._notifications or get_configured_notification_dispatcher()
+        if dispatcher is None:
+            raise RuntimeError("notification dispatch is not configured")
+        await dispatcher.dispatch(dispatch)
+
+    async def _require_notifications_settled(
+        self, session: AsyncSession, call_id: UUID, result: WrapupResult
+    ) -> None:
+        """Outbox completion requires every notified channel in a terminal recorded state.
+
+        A pending (read-back-review) channel raises into the bounded retry rules; the
+        notification service's own idempotency and read-back reconciliation guarantee the
+        retry never blindly resends. Terminal states — delivered, skipped, failed — persist.
+        """
+
+        if result.notification_dispatch is None:
+            return
+        store = NotificationRepository(session)
+        for channel in NOTIFICATION_CHANNELS:
+            record = await store.get_by_key(call_id, notification_key(call_id, channel))
+            if record is None or record.delivery_state not in TERMINAL_DELIVERY_STATES:
+                raise RuntimeError("call notifications are not settled")
 
     async def _retry_or_fail(
         self, claim: WrapupOutboxClaim, result: WrapupResult | None

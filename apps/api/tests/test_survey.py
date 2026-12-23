@@ -7,15 +7,19 @@ no real email, SMS, or Mistral system is ever reached. All keys below are synthe
 import base64
 import json
 from datetime import UTC, datetime
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 import pytest
-from dda_call_center import tokens
-from dda_call_center.db import get_session
-from dda_call_center.models import CallCreate
-from dda_call_center.repositories import CallRepository
-from dda_call_center.tokens import sign_survey_token
+from db.models.dda_call_center import CallIdentity
 from db.models.dda_call_center import SurveyResponse as SurveyResponseRow
+from dda_call_center import tokens
+from dda_call_center.adapters.mocks import MockNotificationGateway
+from dda_call_center.db import get_session
+from dda_call_center.models import CallCreate, CallSummary
+from dda_call_center.repositories import CallRepository
+from dda_call_center.services.notifications import send_call_notifications
+from dda_call_center.tokens import sign_survey_token
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -27,6 +31,7 @@ from support.dda import (
 )
 
 SURVEY_KEY = "synthetic-survey-key-with-at-least-32-bytes"
+SURVEY_BASE_URL = "https://dda.synthetic.invalid"
 
 
 def _use_survey_key(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -276,3 +281,84 @@ async def test_post_survey_rejects_a_duplicate_with_409_without_overwriting(
     assert len(rows) == 1
     assert rows[0].rating == 5
     assert rows[0].comment == "first answer"
+
+
+def test_the_dda_group_registers_the_survey_route_module() -> None:
+    """The group declares the survey module; the file router mounts it at /survey/{token}."""
+
+    from api.routers import dda
+
+    assert "survey" in dda.ROUTE_MODULES
+
+
+@pytest.mark.asyncio
+async def test_get_and_post_survey_serve_the_localized_page_rather_than_404(
+    database_url: str,
+    sessions: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _use_survey_key(monkeypatch)
+    call_id = await _create_call(sessions, language="ar")
+    token = sign_survey_token(call_id)
+    app = _app(sessions)
+
+    async with make_client(app) as client:
+        get_response = await client.get(f"/survey/{token}")
+        post_response = await client.post(f"/survey/{token}", data={"rating": "4"})
+
+    assert get_response.status_code == 200
+    assert 'dir="rtl"' in get_response.text
+    assert post_response.status_code == 200
+    assert "هيئة دبي الرقمية" in post_response.text
+
+
+@pytest.mark.asyncio
+async def test_the_signed_link_embedded_in_a_notification_resolves_through_the_registered_route(
+    database_url: str,
+    sessions: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _use_survey_key(monkeypatch)
+    call_id = await _create_call(sessions, language="en")
+    async with sessions() as session:
+        session.add(
+            CallIdentity(
+                call_id=call_id,
+                subject="synthetic-uaepass-subject",
+                email="synthetic@example.invalid",
+            )
+        )
+        await session.commit()
+    token = sign_survey_token(call_id)
+    survey_url = f"{SURVEY_BASE_URL}/survey/{token}"
+    gateway = MockNotificationGateway()
+    summary = CallSummary(
+        language="en",
+        summary="caller: my ticket is resolved",
+        disposition="closed",
+    )
+
+    async with sessions() as session:
+        results = await send_call_notifications(
+            call_id, summary, survey_url, gateway=gateway, session=session
+        )
+
+    assert results[0].state == "sent"
+    assert len(gateway.email_calls) == 1
+    body = gateway.email_calls[0][0].body
+    assert survey_url in body
+    path = urlsplit(survey_url).path
+
+    app = _app(sessions)
+    async with make_client(app) as client:
+        get_response = await client.get(path)
+        post_response = await client.post(path, data={"rating": "5"})
+
+    # The link embedded in the notification resolves through the real app router.
+    assert get_response.status_code == 200
+    assert 'lang="en"' in get_response.text
+    assert "<form" in get_response.text
+    assert post_response.status_code == 200
+    rows = await _survey_rows(sessions, call_id)
+    assert len(rows) == 1
+    assert rows[0].rating == 5
