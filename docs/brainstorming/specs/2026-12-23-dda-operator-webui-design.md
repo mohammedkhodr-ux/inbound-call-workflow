@@ -257,7 +257,7 @@ Approximately 70% of the prototype is new frontend and operator API code. Approx
 
 Implementation occurs on `vibe/dda-operator-webui-c9bf98`, based on the approved call-center HEAD. A separate draft PR will target `vibe/dda-call-center-c9bf98`, making the dependency explicit. Draft PR #3 remains untouched.
 
-Local verification uses the Mistral local gateway and backing services with loopback-only listeners and synthetic data. No public listener, tunnel, real credentials, deployment, or production cutover is approved.
+Local verification uses the Mistral local gateway and backing services with loopback-only listeners and synthetic data. The user approved a prototype-specific static-only amendment: all frontend, API, integration, OpenAPI, type, lint, and scaffold checks run, but the new web Docker build is reported as NOT RUN because `dockerd` is unavailable. It remains required before any real deployment. No public listener, tunnel, real credentials, deployment, or production cutover is approved.
 
 ## 13. Outstanding decisions
 
