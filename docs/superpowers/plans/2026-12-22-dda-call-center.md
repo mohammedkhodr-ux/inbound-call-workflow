@@ -6,7 +6,7 @@
 
 **Architecture:** A FastAPI/Postgres Mistral App owns identity, call state, webhooks, and external credentials. A saved Mistral Voice Agent accesses only approved server-side Call API operations. A durable workflow handles post-call summarization, consent verification, ticket actions, and notifications.
 
-**Tech Stack:** Python 3.12, FastAPI, Pydantic 2, SQLAlchemy 2, Alembic, Postgres 17, `mistralai-workflows>=3.10`, Mistral Voice Agents, pytest, Ruff, and mypy.
+**Tech Stack:** Python 3.12, FastAPI, Pydantic 2, SQLAlchemy 2, Alembic, Postgres 17, `mistralai-workflows>=3.10`, Mistral Voice Agents, PyJWT with crypto/JWKS support, pytest, Ruff, and mypy.
 
 **Spec:** `docs/brainstorming/specs/2026-12-22-dda-call-center-design.md`
 
@@ -105,7 +105,7 @@
 
 **Interfaces:**
 - Consumes: models from Task 2.
-- Produces: `UaePassGateway.exchange_code(code: str, verifier: str) -> VerifiedIdentity`; `ServiceNowGateway.list_tickets(subject: str) -> list[Ticket]`, `get_ticket(ticket_id: str) -> Ticket`, `create_ticket(request: TicketCreate) -> Ticket`, `update_ticket(ticket_id: str, request: TicketUpdate) -> Ticket`, `escalate_ticket(ticket_id: str, reason: str) -> Ticket`, and `close_ticket(ticket_id: str, notes: str, expected_state: str) -> Ticket`; `NotificationGateway.send_email(message: EmailMessage, idempotency_key: str) -> DeliveryResult` and `send_sms(message: SmsMessage, idempotency_key: str) -> DeliveryResult`; `MistralGateway.get_transcript(session_id: str) -> list[TranscriptTurn]`.
+- Produces: `UaePassGateway.exchange_code(code: str, verifier: str, redirect_uri: str) -> OIDCTokenResult` and `validate_identity(token: OIDCTokenResult, expected: OIDCIdentityExpectation) -> VerifiedIdentity`; `ServiceNowGateway.list_tickets(subject: str) -> list[Ticket]`, `get_ticket(ticket_id: str) -> Ticket`, `create_ticket(request: TicketCreate) -> Ticket`, `update_ticket(ticket_id: str, request: TicketUpdate) -> Ticket`, `escalate_ticket(ticket_id: str, reason: str) -> Ticket`, and `close_ticket(ticket_id: str, notes: str, expected_state: str) -> Ticket`; `NotificationGateway.send_email(message: EmailMessage, idempotency_key: str) -> DeliveryResult` and `send_sms(message: SmsMessage, idempotency_key: str) -> DeliveryResult`; `MistralGateway.get_transcript(session_id: str) -> list[TranscriptTurn]`.
 
 - [ ] Write tests proving mocks record calls, inject failures, and perform no real network requests.
 - [ ] Run `pytest packages/py/dda-call-center/tests/test_adapters.py -q`; expect FAIL.
@@ -119,19 +119,27 @@
 - Create: `packages/py/dda-call-center/src/dda_call_center/services/calls.py`, `services/authentication.py`, `services/oidc_state_store.py`
 - Create: `apps/api/src/api/routers/dda/webhooks.py`, `routers/dda/auth.py`
 - Create: `packages/py/dda-call-center/src/dda_call_center/adapters/genesys.py`, `adapters/uaepass.py`
-- Modify: `packages/py/db/src/db/models/dda_call_center.py` and add an Alembic revision in `packages/py/db/src/db/migrations/versions/` for `oidc_states`.
+- Modify: `packages/py/dda-call-center/src/dda_call_center/models.py`, `security.py`, `adapters/base.py`, `adapters/mocks.py`
+- Modify: `packages/py/db/src/db/models/dda_call_center.py` and the Task 5 Alembic revision in `packages/py/db/src/db/migrations/versions/` for `oidc_states`, claim fields, and one active state per call.
+- Modify: `packages/py/env/src/env/dda_call_center.py`, `.env.example`, `apps/api/pyproject.toml`, and `uv.lock` for the absolute callback configuration, shared package, and PyJWT/JWKS dependency.
 - Create: `apps/api/tests/test_call_intake.py`, `tests/test_authentication.py`, `packages/py/dda-call-center/tests/test_oidc_state_store.py`
+- Modify: `packages/py/dda-call-center/tests/test_adapters.py`, `tests/test_security.py`
 
 **Interfaces:**
-- Consumes: security, persistence, and gateway interfaces from Tasks 2–4.
-- Produces: `start_call(event: GenesysCallEvent) -> CallRecord`, `begin_uaepass(call_id: UUID) -> AuthLink`, and `complete_uaepass(callback: OIDCCallback) -> VerifiedIdentity`.
-- Produces: `OIDCStateRecord` and `OIDCStateStore.create(record: OIDCStateRecord) -> None`, `consume_valid(callback: OIDCCallback) -> OIDCStateRecord`. Consumption validates state, nonce, PKCE, absolute redirect URI, and expiry, then atomically marks the shared row consumed; invalid callbacks do not consume it and concurrent valid callbacks allow exactly one success.
+- Consumes: persistence and gateway interfaces from Tasks 2–4.
+- Supersedes Task 3's `validate_oidc_callback` and any browser-supplied nonce, verifier, or redirect-uri fields; update the old primitive and tests rather than leaving a second callback path.
+- Produces: `start_call(event: GenesysCallEvent) -> CallRecord`, `begin_uaepass(call_id: UUID) -> AuthLink`, and `complete_uaepass(callback: OIDCCallback) -> VerifiedIdentity`; `OIDCCallback` contains only `code` and `state`.
+- Produces: `OIDCStateRecord`, `OIDCStateClaim`, `OIDCTokenResult`, and `OIDCIdentityExpectation` shared DTOs.
+- Produces: `OIDCStateStore.create(record: OIDCStateRecord) -> None`, `claim_valid(callback: OIDCCallback) -> OIDCStateClaim`, `finalize(claim: OIDCStateClaim, identity: VerifiedIdentity) -> VerifiedIdentity`, and `release(claim: OIDCStateClaim) -> None`. Claim atomically selects an unconsumed, unexpired row with a short claim expiry; finalize conditionally consumes that claim and inserts identity in one transaction; release makes provider/validation failures retryable and claim expiry recovers interrupted workers.
+- Produces: `UaePassGateway.exchange_code(code: str, verifier: str, redirect_uri: str) -> OIDCTokenResult` and `validate_identity(token: OIDCTokenResult, expected: OIDCIdentityExpectation) -> VerifiedIdentity`, using an established JWT/JWKS library for signature, issuer, audience, expiry, and stored-nonce validation.
 
-- [ ] Write tests for valid/invalid Genesys signatures, single-use SMS links, successful OIDC callback, cross-process state replay, concurrent callbacks, absolute redirect URI enforcement, and ANI without OIDC never authenticating.
-- [ ] Run `pytest apps/api/tests/test_call_intake.py apps/api/tests/test_authentication.py packages/py/dda-call-center/tests/test_oidc_state_store.py -q`; expect FAIL.
-- [ ] Implement the intake, persistent OIDC state store and migration, authentication services, HTTP routes, and environment-configured adapters with injectable transport. Require an absolute registered `OIDC_REDIRECT_URI`; relative defaults are invalid.
-- [ ] Run all three test files against disposable Postgres; expect PASS.
-- [ ] Commit only Task 5 files with `feat: add Genesys intake and UAEPASS OIDC`.
+- [ ] Write tests proving the callback accepts only `code`/`state` and rejects verifier, nonce, or redirect-uri query inputs; ID token signature/issuer/audience/expiry/nonce failures and userinfo `sub` mismatch never persist identity.
+- [ ] Write tests proving provider/validation failure releases the claim for retry, concurrent claims allow one winner, finalize is atomic, claim expiry recovers interruption, and cross-instance replay fails.
+- [ ] Write tests proving sequential and concurrent Genesys retries create no additional OIDC state or SMS, only one active state exists per call, verified identity cannot be replaced, and ANI alone never authenticates.
+- [ ] Run `pytest apps/api/tests/test_call_intake.py apps/api/tests/test_authentication.py packages/py/dda-call-center/tests/test_oidc_state_store.py packages/py/dda-call-center/tests/test_adapters.py packages/py/dda-call-center/tests/test_security.py -q`; expect FAIL before the corrections.
+- [ ] Implement the standard server-side OIDC flow, atomic claim/finalize/release store and migration, pre-side-effect Genesys deduplication, and environment-configured adapters with injectable transport. Require an absolute registered `OIDC_REDIRECT_URI`; relative defaults and browser-supplied verifier/nonce/redirect values are invalid.
+- [ ] Run all listed tests against disposable Postgres, then migration checks, Ruff, mypy, and affected scaffold checks; expect PASS.
+- [ ] Commit only the Task 5 correction files with `fix: harden UAEPASS callback and webhook dedup`.
 
 ## Task 6: Implement call-context exchange and the Call API
 

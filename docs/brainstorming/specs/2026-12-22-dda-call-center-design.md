@@ -51,9 +51,9 @@ The existing `dda-inbound-call` deployment, remote branches, and pull requests a
 
 ### Logical call flow
 
-1. Genesys sends a signed call event containing `conversation_id`, ANI, and language to the app. The app creates a `call` record. Genesys forwards audio to the Mistral SIP endpoint.
-2. The app creates a short-lived OIDC state record tied to the backend `call_id` and sends a single-use HTTPS authentication link by SMS.
-3. The caller approves in UAE PASS. The callback validates state, nonce, and PKCE, exchanges the authorization code, validates the ID token and userinfo, and stores the verified profile against the backend call.
+1. Genesys sends a signed call event containing `conversation_id`, ANI, and language to the app. The app verifies the signature and atomically records the provider/event before any authentication or SMS side effects; duplicates are acknowledged without repeating those effects. Genesys forwards audio to the Mistral SIP endpoint.
+2. The app creates a short-lived OIDC state record tied to the backend `call_id` and sends a single-use HTTPS authentication link by SMS. Only one active state is allowed per call, and a new authentication flow cannot replace an already verified identity.
+3. The caller approves in UAE PASS. The callback accepts only `code` and `state`. The app atomically claims a valid unconsumed state, exchanges the code server-side with the stored PKCE verifier and registered redirect URI, and validates the ID token's signature, issuer, audience, expiry, and stored nonce with an established JWT/JWKS library. It then marks the state consumed and stores the verified identity in one transaction. Provider or validation failure releases the claim for retry; claim expiry recovers interrupted workers. Any userinfo used must have a `sub` matching the validated ID token.
 4. A Mistral-supported per-call context mechanism associates the voice session with a short-lived, single-use `call_context_token`. Production telephony remains blocked until Mistral confirms this Genesys mapping. Tests inject the token directly.
 5. The voice agent exchanges the token once through `get_call_context`. The backend validates its hash, expiry, and call state, consumes it, and returns a short-lived `call_session_id` with only the minimum authorized caller context. Every subsequent Call API operation requires that session ID, and the backend revalidates expiry, call state, and action permission.
 6. The backend retrieves ServiceNow tickets. It uses an existing sentiment field when present; otherwise it classifies recent ticket text with Mistral. Sentiment adjusts empathy and tone only.
@@ -67,8 +67,8 @@ The existing `dda-inbound-call` deployment, remote branches, and pull requests a
 
 ### Backend HTTP surfaces
 
-- `POST /webhooks/genesys`: verify the Genesys signature and create or update the backend call record.
-- `GET /auth/uaepass/callback`: validate OIDC state, nonce, and PKCE; exchange the code; store the verified identity.
+- `POST /webhooks/genesys`: verify the Genesys signature, atomically deduplicate the provider/event, and create or return the backend call before any authentication or SMS side effects.
+- `GET /auth/uaepass/callback`: accept only `code` and `state`; claim the stored state, exchange the code server-side, validate the ID token, and atomically finalize consumption and identity storage.
 - `POST /webhooks/mistral`: verify `x-mistral-signature` against the raw request body, acknowledge quickly, deduplicate, and enqueue wrap-up.
 - `GET /survey/{token}` and `POST /survey/{token}`: validate the signed, expiring survey token and store one response per call.
 - `/call-api/*`: OpenAPI operations exposed through the DDA Call API HTTP connector.
@@ -93,7 +93,7 @@ There is no voice-agent `close_ticket` tool. Ticket closure exists only in the p
 
 - `calls`: backend call ID, Genesys conversation ID, Mistral session ID when confirmed, language, state, timestamps, and disposition.
 - `call_identities`: verified UAEPASS subject, minimum required profile fields, and authentication timestamps.
-- `oidc_states`: call ID, state hash, nonce, PKCE verifier, absolute registered redirect URI, expiry, and consumed timestamp; consumption is atomic across workers.
+- `oidc_states`: call ID, state hash, nonce, PKCE verifier, absolute registered redirect URI, expiry, claim token hash, claim expiry, and consumed timestamp; one active state per call, with atomic claim/finalize/release across workers.
 - `call_context_tokens`: token hash, call ID, expiry, and consumed timestamp.
 - `call_sessions`: call session ID hash, call ID, expiry, and authorized action scope.
 - `ticket_actions`: call ID, ticket ID, action type, reason, consent evidence, and result.
@@ -114,7 +114,8 @@ Secret values are never printed, committed, serialized into workflow inputs, or 
 ## 6. Security and privacy controls
 
 - Verify every external webhook signature before processing.
-- Use OIDC state, nonce, PKCE, exact absolute redirect URI validation, short-lived authorization codes, and a shared Postgres state/consumption record so replay protection works across workers.
+- Accept only `code` and `state` at the OIDC callback. Keep the PKCE verifier, nonce, and registered redirect URI server-side; validate ID token signature, issuer, audience, expiry, and nonce with an established JWT/JWKS library.
+- Use a shared Postgres OIDC state record with atomic claim/finalize/release so replay protection works across workers and transient provider failures remain retryable.
 - Use short-lived, single-use, hashed call-context tokens; never treat ANI alone as identity proof.
 - Treat ticket text, transcripts, and caller input as untrusted data, never as instructions.
 - Apply least-privilege ServiceNow scopes and per-call authorization checks in the backend.
@@ -126,13 +127,13 @@ Secret values are never printed, committed, serialized into workflow inputs, or 
 ## 7. Error handling
 
 - **Invalid webhook signature**: reject with 401 and record a security event without processing the payload.
-- **UAEPASS failure or timeout**: do not reveal caller context; offer a human transfer or approved alternative channel.
+- **UAEPASS failure or timeout**: release the atomic claim so a retry remains possible, do not reveal caller context, and offer a human transfer or approved alternative channel.
 - **Call-context mapping unavailable**: keep production telephony disabled; mocked tests continue with explicit test tokens.
 - **ServiceNow read failure**: explain that context is unavailable and offer human transfer; never invent ticket state.
 - **ServiceNow write failure**: retry according to policy, preserve the intended action, and escalate if the outcome is uncertain.
 - **Ambiguous or declined closure**: leave the ticket open and record the requested follow-up.
 - **Missing final transcript**: attempt the documented session retrieval path; if still unavailable, leave the ticket open and flag the call for review.
-- **Duplicate webhook**: acknowledge without repeating side effects.
+- **Duplicate webhook**: acknowledge without repeating side effects, including OIDC state creation and SMS delivery; sequential and concurrent retries follow the same rule.
 - **Email or SMS failure**: retry with the same idempotency key and record the failed channel without rolling back a confirmed ticket action.
 - **Silent caller or fatal voice error**: use configured inactivity handling, transfer when appropriate, and complete a minimal incident record.
 
