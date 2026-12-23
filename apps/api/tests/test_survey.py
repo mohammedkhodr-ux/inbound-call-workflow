@@ -283,14 +283,6 @@ async def test_post_survey_rejects_a_duplicate_with_409_without_overwriting(
     assert rows[0].comment == "first answer"
 
 
-def test_the_dda_group_registers_the_survey_route_module() -> None:
-    """The group declares the survey module; the file router mounts it at /survey/{token}."""
-
-    from api.routers import dda
-
-    assert "survey" in dda.ROUTE_MODULES
-
-
 @pytest.mark.asyncio
 async def test_get_and_post_survey_serve_the_localized_page_rather_than_404(
     database_url: str,

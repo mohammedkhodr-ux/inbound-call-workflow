@@ -6,21 +6,14 @@ the group's name. The access rule is declared empty: each route verifies its own
 the handler (webhook HMAC, OIDC state, call session, survey token), as the spec's boundary
 contracts describe, so no router-level dependency is imposed here.
 
-The group also declares the route modules it serves (``ROUTE_MODULES``) and imports them, so the
-served surface is registered explicitly in one place. The scaffold file router mounts each
-module's module-level ``router`` at the URL its file path names; importing the modules here
-registers them with the group and makes an import failure in any of them fail app assembly
-loudly instead of silently shrinking the URL tree. Registration never re-mounts a router:
-mounting stays the file router's job.
+Route modules register through the scaffold's actual mechanism: the file router discovers each
+module's module-level ``router`` and mounts it at the URL its file path names, so
+``survey.py``'s router serves `/survey/{token}`. This package declares only the URL segment and
+the access rule; it holds no registration metadata of its own.
 """
 
 from fastapi import params
 
-from . import auth, health, survey, webhooks  # noqa: F401
-from .call_api import route as _call_api_route  # noqa: F401
-
 segment = ""
 
 dependencies: tuple[params.Depends, ...] = ()
-
-ROUTE_MODULES: tuple[str, ...] = ("health", "auth", "webhooks", "survey", "call_api.route")

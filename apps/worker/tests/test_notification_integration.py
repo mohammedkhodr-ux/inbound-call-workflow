@@ -26,6 +26,7 @@ from db import create_engine
 from db.models.dda_call_center import Call, CallIdentity, Notification, WrapupOutbox
 from db.models.dda_call_center import SurveyResponse as SurveyResponseRow
 from dda_call_center.adapters.mocks import MockNotificationGateway
+from dda_call_center.adapters.notifications import NotificationConfigurationError
 from dda_call_center.models import (
     CallCreate,
     CallSummary,
@@ -33,6 +34,7 @@ from dda_call_center.models import (
     EmailMessage,
     GenesysDisposition,
     NotificationDispatch,
+    ReconcileResult,
     SmsMessage,
     WebhookEventCreate,
     WorkflowExecution,
@@ -41,8 +43,6 @@ from dda_call_center.models import (
 from dda_call_center.repositories import CallRepository
 from dda_call_center.services.notifications import (
     NotificationRepository,
-    SessionNotificationStore,
-    build_notification_service,
     notification_key,
 )
 from dda_call_center.services.outbox import WrapupOutboxRepository
@@ -55,6 +55,11 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.pool import NullPool
 from sqlalchemy.sql import text
+from worker.entrypoints import reconciler as reconciler_entrypoint
+from worker.entrypoints.reconciler import (
+    build_production_reconciler,
+    build_production_reconciler_from_env,
+)
 
 # Importing api.main builds the module-level app, so telemetry is disabled before any api import
 # (the api import itself stays lazy inside _build_app).
@@ -325,12 +330,24 @@ def _build_app(sessions: async_sessionmaker[AsyncSession]):
     return app
 
 
-def _service(sessions: async_sessionmaker[AsyncSession], gateway):
-    return build_notification_service(
-        Settings(survey_base_url=SURVEY_BASE_URL),
-        SessionNotificationStore(sessions),
-        gateway,
-        gateway,
+def _production_reconciler(
+    sessions: async_sessionmaker[AsyncSession],
+    *,
+    executions: FakeExecutions,
+    genesys: OrderedGenesys,
+    gateway,
+    now: Clock,
+) -> WrapupReconciler:
+    """Build through the production composition factory with synthetic gateways."""
+
+    return build_production_reconciler(
+        sessions,
+        settings=Settings(survey_base_url=SURVEY_BASE_URL),
+        executions=executions,
+        genesys=genesys,
+        email=gateway,
+        sms=gateway,
+        now=now,
     )
 
 
@@ -349,12 +366,12 @@ async def test_reconciler_orders_genesys_then_notifications_then_outbox_completi
     await _enqueue(sessions, call)
     genesys = OrderedGenesys(order)
     gateway = OrderedNotificationGateway(order)
-    reconciler = WrapupReconciler(
+    reconciler = _production_reconciler(
         sessions,
         executions=FakeExecutions(_result(call.id)),
         genesys=genesys,
+        gateway=gateway,
         now=Clock(),
-        notifications=_service(sessions, gateway),
     )
     original_complete = WrapupOutboxRepository.complete
 
@@ -412,12 +429,12 @@ async def test_crash_after_dispatch_before_outbox_completion_retries_without_dup
     genesys = OrderedGenesys(order)
     gateway = OrderedNotificationGateway(order)
     clock = Clock()
-    reconciler = WrapupReconciler(
+    reconciler = _production_reconciler(
         sessions,
         executions=FakeExecutions(_result(call.id)),
         genesys=genesys,
+        gateway=gateway,
         now=clock,
-        notifications=_service(sessions, gateway),
     )
     original_complete = WrapupOutboxRepository.complete
     crashed = False
@@ -467,13 +484,12 @@ async def test_unsettled_channel_follows_failed_review_rules_without_blind_resen
         assert record.delivery_state == "pending"
     genesys = OrderedGenesys([])
     gateway = MockNotificationGateway()  # no read-back: the provider cannot prove prior delivery
-    reconciler = WrapupReconciler(
+    reconciler = _production_reconciler(
         sessions,
         executions=FakeExecutions(_result(call.id)),
         genesys=genesys,
+        gateway=gateway,
         now=Clock(),
-        max_attempts=3,
-        notifications=_service(sessions, gateway),
     )
 
     first = await reconciler.reconcile_once()
@@ -502,3 +518,109 @@ async def test_unsettled_channel_follows_failed_review_rules_without_blind_resen
             select(SurveyResponseRow).where(SurveyResponseRow.call_id == call.id)
         )
         assert list(survey_rows) == []
+
+
+# --- Executable production startup ---------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_executable_startup_composition_reaches_notification_dispatch(
+    database_url: str,
+    sessions: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The composition path main() calls reaches NotificationDispatcher.dispatch."""
+    _use_survey_key(monkeypatch)
+    order: list[str] = []
+    call = await _create_call(sessions)
+    await _add_identity(
+        sessions, call.id, email="synthetic@example.invalid", phone="+971500000000"
+    )
+    await _enqueue(sessions, call)
+    genesys = OrderedGenesys(order)
+    gateway = OrderedNotificationGateway(order)
+
+    reconciler = build_production_reconciler_from_env(
+        settings=Settings(survey_base_url=SURVEY_BASE_URL),
+        sessions=sessions,
+        executions=FakeExecutions(_result(call.id)),
+        genesys=genesys,
+        email=gateway,
+        sms=gateway,
+        now=Clock(),
+    )
+
+    outcome = await reconciler.reconcile_once()
+
+    assert outcome.state == "completed"
+    assert len(gateway.email_calls) == 1
+    assert len(gateway.sms_calls) == 1
+    assert order[:2] == ["genesys", "email"]
+
+
+@pytest.mark.asyncio
+async def test_main_constructs_the_reconciler_through_the_production_composition_path(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """main() with no injection builds via the production composition factory."""
+
+    class StopLoop(BaseException):
+        pass
+
+    class SentinelReconciler:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def reconcile_once(self) -> ReconcileResult:
+            self.calls += 1
+            raise StopLoop()
+
+    sentinel = SentinelReconciler()
+    composition_calls: list[str] = []
+
+    def fake_from_env():
+        composition_calls.append("composition")
+        return sentinel
+
+    monkeypatch.setattr(
+        reconciler_entrypoint, "build_production_reconciler_from_env", fake_from_env
+    )
+
+    with pytest.raises(StopLoop):
+        await reconciler_entrypoint.main()
+
+    assert composition_calls == ["composition"]
+    assert sentinel.calls == 1
+
+
+@pytest.mark.asyncio
+async def test_startup_fails_closed_without_survey_base_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Missing production configuration fails closed, value-free, before the loop starts."""
+    monkeypatch.setenv("MISTRAL_SECRETS_ENABLED", "false")
+    monkeypatch.setenv("GENESYS_CLIENT_SECRET", "synthetic-genesys-client-secret-0123456789")
+    monkeypatch.setenv("EMAIL_API_KEY", "synthetic-email-api-key")
+    monkeypatch.setenv("SMS_API_KEY", "synthetic-sms-api-key")
+    monkeypatch.delenv("SURVEY_BASE_URL", raising=False)
+
+    with pytest.raises(NotificationConfigurationError) as error:
+        await reconciler_entrypoint.main()
+
+    assert "synthetic" not in str(error.value)
+
+
+@pytest.mark.asyncio
+async def test_composition_fails_closed_without_survey_base_url(
+    database_url: str, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    with pytest.raises(NotificationConfigurationError) as error:
+        build_production_reconciler_from_env(
+            settings=Settings(),
+            sessions=sessions,
+            executions=FakeExecutions(_result(uuid4())),
+            genesys=OrderedGenesys([]),
+            email=MockNotificationGateway(),
+            sms=MockNotificationGateway(),
+        )
+    assert "synthetic" not in str(error.value)

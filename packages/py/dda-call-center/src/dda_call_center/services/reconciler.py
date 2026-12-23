@@ -31,17 +31,12 @@ from dda_call_center.services.outbox import (
 from dda_call_center.services.wrapup import (
     WRAPUP_WORKFLOW_NAME,
     NotificationDispatcher,
-    get_configured_notification_dispatcher,
 )
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 _RUNNING_STATES = frozenset({"RUNNING", "RETRYING_AFTER_ERROR"})
 _DELIVERED_STATES = frozenset({"sent", "delivered", "completed"})
 _FAILURE_REASON = "wrap-up delivery failed; review required"
-
-
-class ReconcilerConfigurationError(RuntimeError):
-    pass
 
 
 class WorkflowExecutionLookupError(RuntimeError):
@@ -306,7 +301,7 @@ class WrapupReconciler:
         dispatch = result.notification_dispatch
         if dispatch is None:
             return
-        dispatcher = self._notifications or get_configured_notification_dispatcher()
+        dispatcher = self._notifications
         if dispatcher is None:
             raise RuntimeError("notification dispatch is not configured")
         await dispatcher.dispatch(dispatch)
@@ -372,17 +367,3 @@ class WrapupReconciler:
             execution_id=claim.execution_id,
             disposition="review_required",
         )
-
-
-_reconciler_factory: Callable[[], WrapupReconciler] | None = None
-
-
-def configure_reconciler(factory: Callable[[], WrapupReconciler] | None) -> None:
-    global _reconciler_factory
-    _reconciler_factory = factory
-
-
-def get_configured_reconciler() -> WrapupReconciler:
-    if _reconciler_factory is None:
-        raise ReconcilerConfigurationError("wrap-up reconciler is not configured")
-    return _reconciler_factory()
