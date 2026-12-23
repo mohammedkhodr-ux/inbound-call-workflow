@@ -79,7 +79,7 @@
 - Create: `apps/api/src/api/operator/__init__.py`, `dependencies.py`, `schemas.py`.
 - Create: `apps/api/src/api/routers/api/operator/__init__.py` with `segment = "operator"` and explicit empty dependencies, `session.py`, and `secured/__init__.py` with `segment = ""` and `dependencies = (Depends(require_operator),)`.
 - Modify: `packages/py/env/src/env/dda_call_center.py`, `.env.example`.
-- Test: `packages/py/dda-call-center/tests/test_operator_session.py`, `apps/api/tests/test_operator_session.py`.
+- Test: `packages/py/dda-call-center/tests/test_operator_session.py`, `apps/api/tests/test_operator_session_routes.py` (renamed to avoid pytest same-basename collection collisions).
 
 **Interfaces:**
 - Consumes: Task 2 `OperatorRepository` and `OperatorSessionRecord`.
