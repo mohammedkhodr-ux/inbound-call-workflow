@@ -13,6 +13,14 @@ class HealthResponse(BaseModel):
 router = APIRouter()
 
 
-@router.get("", operation_id="dda_health", summary="Answer 200 with the app's status")
+@router.get(
+    "",
+    operation_id="dda_health",
+    summary="Answer 200 with the app's status",
+    description=(
+        "Liveness answer for humans and smoke checks. Returns 200 with {\"status\": \"ok\"}; "
+        "it stores nothing, reads no credential, and reveals no caller data."
+    ),
+)
 def health() -> HealthResponse:
     return HealthResponse(status="ok")

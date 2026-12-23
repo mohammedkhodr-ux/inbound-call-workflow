@@ -39,6 +39,15 @@ def _settings(request: Request) -> Settings:
     "/uaepass/callback",
     operation_id="dda_uaepass_callback",
     summary="Claim the stored state, exchange the code, validate the ID token, and finalize",
+    description=(
+        "The UAEPASS OIDC redirect target. Accepts ONLY the `code` and `state` query "
+        "parameters; any other parameter is rejected with 400. The backend atomically claims "
+        "the stored state, exchanges the code server-side with the stored PKCE verifier and "
+        "registered redirect URI, validates the ID token (signature, issuer, audience, expiry, "
+        "stored nonce), and finalizes consumption plus identity storage in one transaction. "
+        "Provider or validation failure releases the claim so the callback stays retryable; "
+        "failures answer value-free and never reveal caller context."
+    ),
 )
 async def uaepass_callback(
     request: Request,

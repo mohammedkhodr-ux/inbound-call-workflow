@@ -261,12 +261,12 @@
 - Consumes: all earlier public interfaces.
 - Produces: `EvalCase` and `CallResult` in `evals/models.py`, `run_synthetic_call(case: EvalCase) -> CallResult`, and the verification/evaluation entry points.
 
-- [ ] Write exactly 20 synthetic cases with at least seven adversarial traps and complete Arabic/English happy paths.
-- [ ] Run `pytest apps/api/tests/test_call_flow.py -q`; expect FAIL before the harness is complete.
-- [ ] Implement the synthetic harness, evaluation rubrics, deployment runbook, Genesys contract, and verification targets without real network calls. Document ServiceNow `sys_id` URL semantics, JWKS rotation handling, the real Genesys transfer destination, and built-in phone-tool versus Call API name-collision behavior as integration-pilot prerequisites, and add the missing whole-app OpenAPI route descriptions.
-- [ ] Run `bun run install-all` and confirm the package.json-pinned Bun toolchain is used.
-- [ ] Run `make verify`, covering full pytest, Ruff, mypy, OpenAPI validation, and scaffold checks; expect PASS. The user explicitly approved omitting only the Docker build smoke because this unprivileged sandbox cannot start `dockerd` and has no rootless tooling; report Docker as NOT RUN rather than lowering or excluding any other check.
-- [ ] Commit only Task 11 files with `test: add call-center evaluation and pilot runbook`.
+- [x] Write exactly 20 synthetic cases with at least seven adversarial traps and complete Arabic/English happy paths.
+- [x] Run `pytest apps/api/tests/test_call_flow.py -q`; expect FAIL before the harness is complete. (FAIL evidence preserved: collection error "file or directory not found", pytest exit 4, before any harness file existed; 22 passed after implementation.)
+- [x] Implement the synthetic harness, evaluation rubrics, deployment runbook, Genesys contract, and verification targets without real network calls. Document ServiceNow `sys_id` URL semantics, JWKS rotation handling, the real Genesys transfer destination, and built-in phone-tool versus Call API name-collision behavior as integration-pilot prerequisites, and add the missing whole-app OpenAPI route descriptions.
+- [x] Run `bun run install-all` and confirm the package.json-pinned Bun toolchain is used. (Confirmed: install.sh used bun 1.4.4 from the packageManager pin while 1.4.0 was on PATH.)
+- [x] Run `make verify`, covering full pytest, Ruff, mypy, OpenAPI validation, and scaffold checks; expect PASS. The user explicitly approved omitting only the Docker build smoke because this unprivileged sandbox cannot start `dockerd` and has no rootless tooling; report Docker as NOT RUN rather than lowering or excluding any other check. (PASS: 640 passed unfiltered, Ruff clean, mypy clean, gen-openapi --check clean, bun run check green including the 81% coverage gate at 85.28%; Docker build smoke NOT RUN.)
+- [x] Commit only Task 11 files with `test: add call-center evaluation and pilot runbook`.
 
 ## Final Review and Delivery
 

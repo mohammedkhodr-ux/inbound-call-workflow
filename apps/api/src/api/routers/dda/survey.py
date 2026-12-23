@@ -103,6 +103,12 @@ def _render_thank_you(language: str) -> str:
     operation_id="dda_survey_form",
     response_class=HTMLResponse,
     summary="Verify the signed survey token and render the localized rating form",
+    description=(
+        "Renders the localized feedback survey form (Arabic or English, following the call's "
+        "language) after verifying the signed, expiring survey token. Invalid, tampered, or "
+        "expired tokens answer 403 and reveal nothing; no credential or unnecessary PII "
+        "appears in the page."
+    ),
 )
 async def survey_form(
     token: str,
@@ -118,6 +124,12 @@ async def survey_form(
     operation_id="dda_survey_submit",
     response_class=HTMLResponse,
     summary="Verify the signed survey token and store one rating per call",
+    description=(
+        "Stores the caller's survey response after verifying the signed, expiring token. "
+        "Validates the rating (1-5) and the plain-text comment, stores exactly one response "
+        "per call atomically, answers 409 for a duplicate without overwriting the stored "
+        "answer, and returns a minimal localized thank-you page."
+    ),
 )
 async def survey_submit(
     token: str,

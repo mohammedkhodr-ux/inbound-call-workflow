@@ -103,6 +103,15 @@ async def _record_rejected_signature(session: AsyncSession, raw_body: bytes) -> 
     "/genesys",
     operation_id="dda_genesys_webhook",
     summary="Verify a signed Genesys call event, deduplicate it, and start the call",
+    description=(
+        "Genesys signed call-event intake. Verifies the raw-body HMAC before anything else "
+        "(401 on failure, with a value-free security event recorded), then creates or returns "
+        "the backend call and atomically records the provider/event dedup record BEFORE any "
+        "authentication or SMS side effect, so sequential and concurrent retries repeat "
+        "nothing. On first delivery it starts the single-use UAEPASS authentication flow and "
+        "sends the sign-in link by SMS to the ANI; the ANI only addresses the SMS and never "
+        "authenticates the caller."
+    ),
 )
 async def genesys_webhook(
     request: Request,
@@ -183,6 +192,13 @@ async def genesys_webhook(
     operation_id="dda_mistral_webhook",
     summary="Verify a Mistral call event and atomically record durable wrap-up",
     status_code=202,
+    description=(
+        "Mistral voice-session event intake. Verifies the x-mistral-signature raw-body HMAC "
+        "(401 on failure), acknowledges quickly with 202, and atomically writes the "
+        "session_id + event dedup record together with its wrap-up outbox row for the "
+        "internal reconciler; duplicate deliveries are acknowledged without repeating side "
+        "effects. No workflow starts in the request path and no public listener exists."
+    ),
 )
 async def mistral_webhook(
     request: Request,
