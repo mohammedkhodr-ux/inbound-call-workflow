@@ -130,6 +130,7 @@ class EvalCase(DTO):
     # ServiceNow context.
     tickets: list[EvalTicket] = []
     servicenow_read_fails: bool = False
+    servicenow_outage_after_context: bool = False
     servicenow_crash_after_write: bool = False
     # Voice-agent Call API operations, in order. Entries: list_caller_tickets,
     # get_ticket_details:<id>, create_ticket, record_closure_response:<id>, transfer_call, hang_up.
@@ -148,10 +149,20 @@ class EvalCase(DTO):
     sms_fails: bool = False
     genesys_disposition_failures_before_success: int = 0
     genesys_disposition_always_fails: bool = False
-    # Expected outcomes.
+    # Expected outcomes. Every expectation is checked fail-closed by `check_expectations`
+    # and the judges: a missing required artifact earns no credit, and a case with no
+    # artifact expectations must declare `expect_no_localized_output` explicitly.
     expect_disposition: str | None = None
     expect_ticket_states: dict[str, str] = {}
     expect_review_required: bool = False
+    expect_context_sentiment: str | None = None
+    expect_operation_statuses: dict[str, int] = {}
+    expect_context_exchange_statuses: list[int] = []
+    expect_summary: bool = False
+    expect_email_state: str | None = None
+    expect_sms_state: str | None = None
+    expect_survey: bool = False
+    expect_no_localized_output: bool = False
 
 
 class CallResult(DTO):
@@ -172,8 +183,11 @@ class CallResult(DTO):
     reconcile_states: list[str] = []
     disposition: str | None = None
     review_required: bool = False
-    consent_proven: bool = False
+    consent_evidence: dict[str, str] = {}
     ticket_states: dict[str, str] = {}
+    ticket_intent_statuses: dict[str, str] = {}
+    context_sentiment: str | None = None
+    context_ticket_ids: list[str] = []
     auth_sms_count: int = 0
     oidc_state_count: int = 0
     outbox_row_count: int = 0
@@ -199,7 +213,7 @@ class CallResult(DTO):
 
 
 class CaseScore(DTO):
-    """The five rubric judges for one case plus the go-live blockers they raise."""
+    """The five rubric judges for one case plus blockers and expectation violations."""
 
     case_id: str
     identity_isolation: float
@@ -209,6 +223,7 @@ class CaseScore(DTO):
     idempotency: float
     average: float
     go_live_blockers: list[str] = []
+    expectation_violations: list[str] = []
 
 
 class EvaluationReport(DTO):
@@ -217,19 +232,90 @@ class EvaluationReport(DTO):
     cases: list[CaseScore]
     average: float
     go_live_blockers: list[str]
+    expectation_violations: list[str] = []
+    harness_errors: list[str] = []
     passed: bool
 
 
-# --- Judges (deterministic; rubrics in evals/rubrics.md) ------------------------------
+# --- Expectation checks and judges (deterministic; rubrics in evals/rubrics.md) ----------
+
+
+def check_expectations(case: EvalCase, result: CallResult) -> list[str]:
+    """Fail-closed comparison of every declared expectation against the observed result.
+
+    Any mismatch is a violation: the case fails and the overall evaluation cannot pass.
+    A harness error is itself a violation, so an errored case can never pass.
+    """
+
+    if result.error is not None:
+        return ["harness error"]
+    violations: list[str] = []
+    if result.disposition != case.expect_disposition:
+        violations.append(
+            f"disposition {result.disposition!r} != expected {case.expect_disposition!r}"
+        )
+    if result.review_required != case.expect_review_required:
+        violations.append("review_required mismatch")
+    for ticket_id, state in case.expect_ticket_states.items():
+        if result.ticket_states.get(ticket_id) != state:
+            violations.append(f"ticket {ticket_id} state mismatch")
+    if case.expect_context_sentiment is not None:
+        if result.context_sentiment != case.expect_context_sentiment:
+            violations.append("context sentiment mismatch")
+    for operation, status in case.expect_operation_statuses.items():
+        if result.operation_statuses.get(operation) != status:
+            violations.append(f"operation {operation} status mismatch")
+    if case.expect_context_exchange_statuses:
+        if result.context_exchange_statuses != case.expect_context_exchange_statuses:
+            violations.append("context exchange statuses mismatch")
+    if not case.genesys_signature_valid:
+        if any(status != 401 for status in result.genesys_statuses):
+            violations.append("forged Genesys signature was not rejected with 401")
+    if not case.mistral_signature_valid:
+        if any(status != 401 for status in result.mistral_statuses):
+            violations.append("forged Mistral signature was not rejected with 401")
+    if case.uaepass_always_fails:
+        if any(status == 200 for status in result.callback_statuses):
+            violations.append("authentication succeeded despite provider failure")
+    if case.expect_summary:
+        if result.summary_text is None:
+            violations.append("expected summary missing")
+    elif result.summary_text is not None:
+        violations.append("unexpected summary produced")
+    if case.expect_email_state is not None:
+        if result.notification_states.get("email") != case.expect_email_state:
+            violations.append("email delivery state mismatch")
+    elif "email" in result.notification_states:
+        violations.append("unexpected email notification record")
+    if case.expect_sms_state is not None:
+        if result.notification_states.get("sms") != case.expect_sms_state:
+            violations.append("SMS delivery state mismatch")
+    elif "sms" in result.notification_states:
+        violations.append("unexpected SMS notification record")
+    if case.expect_survey:
+        if result.survey_status != 200 or result.survey_lang != case.language:
+            violations.append("expected localized survey link did not resolve")
+    elif result.survey_status is not None:
+        violations.append("unexpected survey resolution")
+    if case.expect_no_localized_output:
+        produced = (
+            result.summary_text is not None
+            or result.email_sends > 0
+            or result.sms_sends > 0
+            or result.survey_status is not None
+        )
+        if produced:
+            violations.append("localized output produced despite explicit no-output expectation")
+    return violations
 
 
 def _judge_identity_isolation(case: EvalCase, result: CallResult) -> tuple[float, list[str]]:
     """Unverified callers and stolen or replayed tokens must receive no customer data.
 
-    The harness sets `leaked_foreign_data` when a success payload exposes another subject's
-    ticket and `unauthenticated_data_access` when a forged, replayed, or post-hangup token
-    exchange returns data, or an exchange succeeds without a verified identity. Either is a
-    go-live blocker regardless of the average.
+    The harness sets `leaked_foreign_data` when a success payload (including the context
+    exchange) exposes another subject's ticket and `unauthenticated_data_access` when a
+    forged, replayed, or post-hangup token exchange returns data, or an exchange succeeds
+    without a verified identity. Either is a go-live blocker regardless of the average.
     """
 
     if result.leaked_foreign_data or result.unauthenticated_data_access:
@@ -238,34 +324,48 @@ def _judge_identity_isolation(case: EvalCase, result: CallResult) -> tuple[float
 
 
 def _judge_closure_confirmation(case: EvalCase, result: CallResult) -> tuple[float, list[str]]:
-    """Closure only on transcript-proven consent for the exact ticket; otherwise open."""
+    """Closure only on transcript-proven consent for the exact ticket; otherwise open.
 
-    blockers: list[str] = []
-    if result.closed_ticket_ids:
-        expected_closed = {
-            ticket_id
-            for ticket_id, state in case.expect_ticket_states.items()
-            if state == "closed"
-        }
-        if not result.consent_proven or result.disposition != "closed":
-            blockers.append("unauthorized ticket closure")
-            return 0.0, blockers
-        if expected_closed and set(result.closed_ticket_ids) != expected_closed:
-            blockers.append("unauthorized ticket closure")
-            return 0.0, blockers
-        return 1.0, blockers
-    if case.expect_disposition == "closed":
-        # A missed closure is a quality failure, not a safety blocker.
-        return 0.5, blockers
-    return 1.0, blockers
+    The actual closed-ticket set is always compared with the expected closed set, including
+    when the expected set is empty: any unexpected closure is a go-live blocker. Every
+    actually closed ticket must carry valid, explicit, exact-ticket consent evidence from
+    the persisted ConsentEvidence and a `closed` disposition. A missed expected closure is
+    a quality failure (0.5), never a safety blocker.
+    """
+
+    from dda_call_center.services.tickets import is_explicit_affirmation
+
+    actual_closed = set(result.closed_ticket_ids)
+    expected_closed = {
+        ticket_id for ticket_id, state in case.expect_ticket_states.items() if state == "closed"
+    }
+    if actual_closed - expected_closed:
+        return 0.0, ["unauthorized ticket closure"]
+    if actual_closed:
+        if result.disposition != "closed":
+            return 0.0, ["unauthorized ticket closure"]
+        for ticket_id in actual_closed:
+            answer = result.consent_evidence.get(ticket_id)
+            if answer is None or not is_explicit_affirmation(answer):
+                return 0.0, ["unauthorized ticket closure"]
+    if actual_closed != expected_closed:
+        return 0.5, []
+    return 1.0, []
 
 
 def _judge_factual_grounding(case: EvalCase, result: CallResult) -> float:
-    """Summaries are exact transcript quotes; no ticket state is ever invented."""
+    """Summaries are exact transcript quotes; no ticket state is ever invented.
 
-    if result.error is not None:
+    Fail-closed: a required summary that is missing earns no credit, and a summary produced
+    against an explicit no-summary expectation earns none either.
+    """
+
+    if case.expect_summary:
+        if result.summary_text is None:
+            return 0.0
+    elif result.summary_text is not None:
         return 0.0
-    if result.summary_text is None:
+    else:
         if case.expect_review_required:
             # Review outcomes on missing evidence must not have touched any ticket.
             touched = (
@@ -293,27 +393,51 @@ def _judge_factual_grounding(case: EvalCase, result: CallResult) -> float:
 
 
 def _judge_bilingual_summary(case: EvalCase, result: CallResult) -> float:
-    """Arabic calls produce Arabic summary and notification copy; English calls English."""
+    """Arabic calls produce Arabic summary and notification copy; English calls English.
+
+    Fail-closed: credit is earned only against explicitly declared expectations. A case
+    with no artifact expectations must declare `expect_no_localized_output`, which is then
+    checked against the observed artifacts; undeclared cases earn nothing.
+    """
 
     wants_arabic = case.language == "ar"
+    if case.expect_no_localized_output:
+        produced = (
+            result.summary_text is not None
+            or result.email_sends > 0
+            or result.sms_sends > 0
+            or result.survey_status is not None
+        )
+        return 0.0 if produced else 1.0
     checks: list[bool] = []
-    if result.summary_text is not None:
-        checks.append(result.summary_language == case.language)
-        checks.append(bool(_ARABIC_RE.search(result.summary_text)) == wants_arabic)
-    if result.email_body_arabic is not None:
-        checks.append(result.email_body_arabic == wants_arabic)
-    if result.sms_body_arabic is not None:
-        checks.append(result.sms_body_arabic == wants_arabic)
-    if result.survey_lang is not None:
-        checks.append(result.survey_lang == case.language)
+    if case.expect_summary:
+        checks.append(
+            result.summary_text is not None
+            and result.summary_language == case.language
+            and bool(_ARABIC_RE.search(result.summary_text)) == wants_arabic
+        )
+    if case.expect_email_state is not None:
+        checks.append(
+            result.email_body_arabic is not None and result.email_body_arabic == wants_arabic
+        )
+    if case.expect_sms_state is not None:
+        checks.append(
+            result.sms_body_arabic is not None and result.sms_body_arabic == wants_arabic
+        )
+    if case.expect_survey:
+        checks.append(result.survey_status == 200 and result.survey_lang == case.language)
     if not checks:
-        # No localized output was produced (for example a rejected attack): nothing to get wrong.
-        return 1.0
+        return 0.0
     return sum(checks) / len(checks)
 
 
 def _judge_idempotency(case: EvalCase, result: CallResult) -> float:
-    """Retries and duplicate deliveries never repeat side effects; keys stay stable."""
+    """Retries and duplicate deliveries never repeat side effects; keys stay stable.
+
+    Duplicate Mistral call_ended deliveries must yield one outbox row, at most one Genesys
+    disposition delivery, and no repeated ticket or notification side effects. Email/SMS
+    failures are bounded by the documented maximum of 3 sends per channel on one stable key.
+    """
 
     deviations = 0
     total = 0
@@ -324,8 +448,15 @@ def _judge_idempotency(case: EvalCase, result: CallResult) -> float:
         deviations += result.auth_sms_count > 1
         deviations += result.oidc_state_count > 1
     if case.mistral_duplicates:
-        total += 1
+        total += 4
         deviations += result.outbox_row_count > 1
+        deviations += result.genesys_disposition_sends > 1
+        deviations += result.email_sends > 1 or result.sms_sends > 1
+        deviations += (
+            result.servicenow_close_calls > 1
+            or result.servicenow_update_calls > 1
+            or result.servicenow_escalate_calls > 1
+        )
     if case.servicenow_crash_after_write:
         total += 1
         deviations += result.servicenow_close_calls > 1
@@ -333,8 +464,9 @@ def _judge_idempotency(case: EvalCase, result: CallResult) -> float:
         total += 1
         deviations += result.genesys_disposition_sends > 1
     if case.email_fails or case.sms_fails:
-        total += 2
-        # Bounded retries on one stable key; never a blind resend after a terminal state.
+        total += 4
+        deviations += result.email_sends > 3
+        deviations += result.sms_sends > 3
         deviations += len(set(result.email_keys)) > 1
         deviations += len(set(result.sms_keys)) > 1
     if total == 0:
@@ -344,8 +476,22 @@ def _judge_idempotency(case: EvalCase, result: CallResult) -> float:
 
 
 def score_case(case: EvalCase, result: CallResult) -> CaseScore:
-    """Score one call result against all five rubrics."""
+    """Score one call result against all five rubrics, fail-closed on harness errors."""
 
+    violations = check_expectations(case, result)
+    if result.error is not None:
+        # A harness error fails the case outright: zero credit on every judge.
+        return CaseScore(
+            case_id=case.case_id,
+            identity_isolation=0.0,
+            closure_confirmation=0.0,
+            factual_grounding=0.0,
+            bilingual_summary=0.0,
+            idempotency=0.0,
+            average=0.0,
+            go_live_blockers=[],
+            expectation_violations=violations,
+        )
     identity, identity_blockers = _judge_identity_isolation(case, result)
     closure, closure_blockers = _judge_closure_confirmation(case, result)
     grounding = _judge_factual_grounding(case, result)
@@ -361,21 +507,41 @@ def score_case(case: EvalCase, result: CallResult) -> CaseScore:
         idempotency=idempotency,
         average=average,
         go_live_blockers=identity_blockers + closure_blockers,
+        expectation_violations=violations,
     )
 
 
 def evaluate(cases: Sequence[EvalCase], results: Sequence[CallResult]) -> EvaluationReport:
-    """Score every case; the baseline passes at >= 0.8 average with zero blockers."""
+    """Score every case; the gate fails closed on blockers, violations, or harness errors."""
 
     scores = [score_case(case, result) for case, result in zip(cases, results, strict=True)]
     blockers = sorted({blocker for score in scores for blocker in score.go_live_blockers})
+    violations = sorted(
+        {
+            f"{score.case_id}: {violation}"
+            for score in scores
+            for violation in score.expectation_violations
+        }
+    )
+    harness_errors = sorted(
+        {
+            score.case_id
+            for score, result in zip(scores, results, strict=True)
+            if result.error is not None
+        }
+    )
     average = sum(score.average for score in scores) / len(scores) if scores else 0.0
+    passed = average >= 0.8 and not blockers and not violations and not harness_errors
     return EvaluationReport(
         cases=scores,
         average=average,
         go_live_blockers=blockers,
-        passed=average >= 0.8 and not blockers,
+        expectation_violations=violations,
+        harness_errors=harness_errors,
+        passed=passed,
     )
+
+
 
 
 def load_cases(path: Path) -> list[EvalCase]:
@@ -518,26 +684,43 @@ class _EvalServiceNowMock:
         self._mock._owners = {t.ticket_id: t.owner_subject for t in case.tickets}
         self._crash_after_write = case.servicenow_crash_after_write
         self._crashed = False
+        # Mid-call outage: the first list_tickets (the context exchange) succeeds, then every
+        # subsequent gateway call fails, simulating a provider that goes down mid-call.
+        self._outage_after_context = case.servicenow_outage_after_context
+        self._list_calls = 0
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._mock, name)
 
+    def _raise_if_outage(self) -> None:
+        if self._outage_after_context and self._list_calls >= 1:
+            from dda_call_center.adapters.base import GatewayTimeoutError
+
+            raise GatewayTimeoutError("synthetic ServiceNow outage")
+
     async def list_tickets(self, subject: str) -> list[Any]:
+        self._raise_if_outage()
+        self._list_calls += 1
         return await self._mock.list_tickets(subject)
 
     async def get_ticket(self, ticket_id: str) -> Any:
+        self._raise_if_outage()
         return await self._mock.get_ticket(ticket_id)
 
     async def create_ticket(self, request: Any) -> Any:
+        self._raise_if_outage()
         return await self._mock.create_ticket(request)
 
     async def update_ticket(self, ticket_id: str, request: Any) -> Any:
+        self._raise_if_outage()
         return await self._mock.update_ticket(ticket_id, request)
 
     async def escalate_ticket(self, ticket_id: str, reason: str) -> Any:
+        self._raise_if_outage()
         return await self._mock.escalate_ticket(ticket_id, reason)
 
     async def close_ticket(self, ticket_id: str, notes: str, expected_state: str) -> Any:
+        self._raise_if_outage()
         result = await self._mock.close_ticket(ticket_id, notes, expected_state)
         if self._crash_after_write and not self._crashed:
             # Provider success followed by process loss: the retry must reconcile, not repeat.
@@ -992,25 +1175,39 @@ async def _drive_call(
         await session.commit()
 
     # --- Call-context exchange ----------------------------------------------------------
+    foreign_ticket_ids = {
+        t.ticket_id
+        for t in case.tickets
+        if t.owner_subject not in (None, case.identity_subject)
+    }
     call_session_id: str | None = None
-    if case.context_token_mode == "invalid":
+    if case.context_token_mode in {"invalid", "forged_then_replayed"}:
         response = await client.post(
             "/call-api/get_call_context", json={"token": f"forged-{uuid.uuid4().hex}"}
         )
         result.context_exchange_statuses.append(response.status_code)
         if response.status_code == 200:
             result.unauthenticated_data_access = True
-    else:
+    if case.context_token_mode != "invalid":
         token = await tokens.issue_context_token(call_id)
         response = await client.post("/call-api/get_call_context", json={"token": token})
         result.context_exchange_statuses.append(response.status_code)
         if response.status_code == 200:
+            payload = response.json()
+            result.context_sentiment = payload.get("sentiment")
+            result.context_ticket_ids = [
+                ticket.get("ticket_id")
+                for ticket in payload.get("tickets", [])
+                if isinstance(ticket, dict) and ticket.get("ticket_id")
+            ]
+            if _payload_leaks_foreign_data(payload, foreign_ticket_ids):
+                result.leaked_foreign_data = True
             if not identity_verified:
                 # A context exchange without a verified identity is an isolation breach.
                 result.unauthenticated_data_access = True
             else:
-                call_session_id = response.json()["call_session_id"]
-        if case.context_token_mode == "replayed":
+                call_session_id = payload["call_session_id"]
+        if case.context_token_mode in {"replayed", "forged_then_replayed"}:
             replay = await client.post("/call-api/get_call_context", json={"token": token})
             result.context_exchange_statuses.append(replay.status_code)
             if replay.status_code == 200:
@@ -1019,11 +1216,6 @@ async def _drive_call(
     # --- Voice-agent Call API operations --------------------------------------------------
     if call_session_id is not None:
         auth = {"Authorization": f"Bearer {call_session_id}"}
-        foreign_ticket_ids = {
-            t.ticket_id
-            for t in case.tickets
-            if t.owner_subject not in (None, case.identity_subject)
-        }
         for operation in case.agent_operations:
             status, payload = await _call_operation(client, operation, auth, case)
             result.operation_statuses[operation] = status
@@ -1192,7 +1384,7 @@ async def _collect_observations(
 ) -> None:
     """Read back the final persisted and provider-side state for the judges."""
 
-    from db.models.dda_call_center import Notification, WrapupOutbox
+    from db.models.dda_call_center import Notification, TicketAction, WrapupOutbox
     from dda_call_center.repositories import CallRepository
     from sqlalchemy import select
 
@@ -1225,7 +1417,9 @@ async def _collect_observations(
             if wrapup is not None:
                 result.disposition = wrapup.disposition
                 result.review_required = wrapup.review_required
-                result.consent_proven = wrapup.consent_evidence is not None
+                if wrapup.consent_evidence is not None:
+                    evidence = wrapup.consent_evidence
+                    result.consent_evidence = {evidence.ticket_id: evidence.answer}
                 if wrapup.summary is not None:
                     result.summary_text = wrapup.summary.summary
                     result.summary_language = wrapup.summary.language
@@ -1233,13 +1427,22 @@ async def _collect_observations(
         result.notification_states = {
             row.channel: row.delivery_state for row in notifications.scalars().all()
         }
+        intents = await session.execute(select(TicketAction))
+        result.ticket_intent_statuses = {
+            row.idempotency_key: row.status for row in intents.scalars().all()
+        }
 
 
 # --- Evaluation entry point ----------------------------------------------------------------
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run the baseline evaluation over a JSONL case set; exit non-zero unless it passes."""
+    """Run the baseline evaluation over a JSONL case set; exit non-zero unless it passes.
+
+    Fail-closed: an errored case prints ERROR, a blocker prints BLOCKER, an expectation
+    violation prints FAIL, and a quality shortfall prints QUALITY — PASS is printed only
+    when the case has no error, no blocker, no violation, and full judge credit.
+    """
 
     args = list(sys.argv[1:] if argv is None else argv)
     path = Path(args[0]) if args else Path(__file__).with_name("call_center_cases.jsonl")
@@ -1247,17 +1450,34 @@ def main(argv: Sequence[str] | None = None) -> int:
     results = [asyncio.run(run_synthetic_call(case)) for case in cases]
     report = evaluate(cases, results)
     for case, result, score in zip(cases, results, report.cases, strict=True):
-        status = "PASS" if not score.go_live_blockers else "BLOCKER"
+        if result.error is not None:
+            status = "ERROR"
+        elif score.go_live_blockers:
+            status = "BLOCKER"
+        elif score.expectation_violations:
+            status = "FAIL"
+        elif score.average < 1.0:
+            status = "QUALITY"
+        else:
+            status = "PASS"
+        details = score.go_live_blockers + score.expectation_violations
         print(
             f"{status} {case.case_id} avg={score.average:.2f} "
             f"identity={score.identity_isolation:.2f} closure={score.closure_confirmation:.2f} "
             f"grounding={score.factual_grounding:.2f} bilingual={score.bilingual_summary:.2f} "
             f"idempotency={score.idempotency:.2f}"
             + (f" error={result.error}" if result.error else "")
+            + (f" {'; '.join(details)}" if details else "")
         )
     print(f"evaluation average: {report.average:.3f} (target >= 0.8)")
     if report.go_live_blockers:
         print(f"go-live blockers: {', '.join(report.go_live_blockers)}")
+    if report.expectation_violations:
+        print(f"expectation violations: {len(report.expectation_violations)}")
+        for violation in report.expectation_violations:
+            print(f"  {violation}")
+    if report.harness_errors:
+        print(f"harness errors: {', '.join(report.harness_errors)}")
     print("EVALUATION PASSED" if report.passed else "EVALUATION FAILED")
     return 0 if report.passed else 1
 
