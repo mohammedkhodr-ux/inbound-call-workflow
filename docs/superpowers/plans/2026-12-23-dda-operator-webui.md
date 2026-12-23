@@ -152,12 +152,12 @@
 - Consumes: Task 3 session routes and Task 1 generated client conventions.
 - Produces: `OperatorI18nProvider`, `useOperatorI18n()`, `operatorFetch(input: string, init?: RequestInit & { idempotencyKey?: string }) -> Promise<Response>`, `signIn(operatorId: string) -> Promise<OperatorSessionResponse>`, `signOut() -> Promise<void>`, and `OperatorShell`.
 
-- [ ] Write tests for English/Arabic copy and direction, CSRF header injection, 401 redirect, synthetic banner, sign-in validation, and sign-out cookie clearing with redirect; expect FAIL before implementation.
-- [ ] Implement the provider with SSR-safe English default and browser persistence under `dda-operator-language`; set `<html lang>` and `dir` without hydration mismatches.
-- [ ] Implement same-origin generated-client calls with credentials, `x-operator-csrf` from the readable cookie, and global 401 handling. Store only display identity in `sessionStorage`; authorization remains server-side.
-- [ ] Implement the shell, synthetic banner, sign-in form defaulting to `synthetic-operator`, sign-out, and localized loading/error states.
-- [ ] Run `bunx nx run web:gen-routes`, colocated tests with `bunx nx run web:test`, `bunx tsc -p apps/web/tsconfig.json --noEmit`, and `bunx nx run web:check`; expect PASS.
-- [ ] Commit `feat: add operator web shell and bilingual session flow`.
+- [x] Write tests for English/Arabic copy and direction, CSRF header injection, 401 redirect, synthetic banner, sign-in validation, and sign-out cookie clearing with redirect; expect FAIL before implementation.
+- [x] Implement the provider with SSR-safe English default and browser persistence under `dda-operator-language`; set `<html lang>` and `dir` without hydration mismatches.
+- [x] Implement same-origin generated-client calls with credentials, `x-operator-csrf` from the readable cookie, and global 401 handling. Store only display identity in `sessionStorage`; authorization remains server-side.
+- [x] Implement the shell, synthetic banner, sign-in form defaulting to `synthetic-operator`, sign-out, and localized loading/error states.
+- [x] Run `bunx nx run web:gen-routes`, colocated tests with `bunx nx run web:test`, `bunx tsc -p apps/web/tsconfig.json --noEmit`, and `bunx nx run web:check`; expect PASS.
+- [x] Commit `feat: add operator web shell and bilingual session flow`.
 
 ## Task 7: Add the post-call queue page
 

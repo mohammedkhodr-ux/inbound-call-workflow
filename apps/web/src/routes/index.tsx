@@ -35,13 +35,10 @@ const Home = () => {
 };
 
 export const Route = createFileRoute("/")({
-  beforeLoad: ({ context }) => {
-    const to = context.landingPath();
-
-    if (to !== undefined && to !== "" && to !== "/") {
-      // oxlint-disable-next-line typescript/only-throw-error -- TanStack Router's redirect is thrown, by design
-      throw redirect({ href: to });
-    }
+  beforeLoad: () => {
+    // The operator queue is added by Task 7; href keeps this Task 6 redirect valid before then.
+    // oxlint-disable-next-line typescript/only-throw-error -- TanStack Router's redirect is thrown, by design
+    throw redirect({ href: "/operator/calls" });
   },
   component: Home,
 });
