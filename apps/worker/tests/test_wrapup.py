@@ -21,12 +21,13 @@ from dda_call_center.models import (
     ConsentEvidence,
     SummaryEvidence,
     Ticket,
+    TicketIntent,
     TranscriptTurn,
     VerifiedIdentity,
     WrapupInput,
     WrapupResult,
 )
-from dda_call_center.services.tickets import TicketService
+from dda_call_center.services.tickets import TicketService, correlation_marker
 from dda_call_center.services.wrapup import (
     StructuredSummaryModel,
     SummaryGroundingError,
@@ -91,6 +92,7 @@ class FakeRepository:
         self.identity = identity if identity is not None else _identity()
         self.result: WrapupResult | None = None
         self.complete_calls = 0
+        self.intents: dict[str, TicketIntent] = {}
 
     async def get(self, call_id: UUID) -> CallRecord | None:
         return self.call if call_id == self.call.id else None
@@ -113,6 +115,66 @@ class FakeRepository:
             update={"state": "ended", "disposition": result.disposition}
         )
         return result
+
+    async def get_ticket_intent(self, idempotency_key: str) -> TicketIntent | None:
+        intent = self.intents.get(idempotency_key)
+        return intent.model_copy(deep=True) if intent is not None else None
+
+    async def save_ticket_intent(self, intent: TicketIntent) -> TicketIntent:
+        existing = self.intents.get(intent.idempotency_key)
+        if existing is None:
+            now = datetime.now(UTC)
+            existing = intent.model_copy(
+                deep=True, update={"created_at": now, "updated_at": now}
+            )
+            self.intents[intent.idempotency_key] = existing
+        return existing.model_copy(deep=True)
+
+    async def record_ticket_intent_attempt(
+        self, idempotency_key: str
+    ) -> TicketIntent:
+        intent = self.intents[idempotency_key]
+        now = datetime.now(UTC)
+        updated = intent.model_copy(
+            update={
+                "attempts": intent.attempts + 1,
+                "last_attempt_at": now,
+                "updated_at": now,
+            }
+        )
+        self.intents[idempotency_key] = updated
+        return updated.model_copy(deep=True)
+
+    async def complete_ticket_intent(
+        self,
+        idempotency_key: str,
+        ticket: Ticket,
+        *,
+        provider_reference: str | None = None,
+    ) -> TicketIntent:
+        intent = self.intents[idempotency_key]
+        now = datetime.now(UTC)
+        updated = intent.model_copy(
+            update={
+                "status": "completed",
+                "result": ticket.model_dump(mode="json"),
+                "provider_reference": provider_reference,
+                "completed_at": now,
+                "updated_at": now,
+            }
+        )
+        self.intents[idempotency_key] = updated
+        return updated.model_copy(deep=True)
+
+    async def fail_ticket_intent(
+        self, idempotency_key: str, reason: str
+    ) -> TicketIntent:
+        intent = self.intents[idempotency_key]
+        updated = intent.model_copy(
+            update={"status": "failed", "reason": reason, "updated_at": datetime.now(UTC)}
+        )
+        self.intents[idempotency_key] = updated
+        return updated.model_copy(deep=True)
 
 
 class FakeAuthorizer:
@@ -174,7 +236,9 @@ def _service(
     gateway = answer_gateway or MockServiceNowGateway(
         tickets=[_ticket()], owner_subject=SUBJECT
     )
-    tickets = TicketService(gateway, FakeAuthorizer())
+    tickets = TicketService(
+        gateway, FakeAuthorizer(), intent_repository=repository
+    )
     summary_model = model or FakeSummaryModel(transcript)
     service = WrapupService(
         repository,
@@ -229,9 +293,14 @@ async def test_explicit_consent_closes_with_grounded_notes_and_records_dispositi
     assert result.review_required is False
     assert result.consent_evidence is not None
     assert result.summary is not None
-    assert gateway.close_calls == [(TICKET_ID, result.summary.summary, "open")]
+    assert len(gateway.close_calls) == 1
+    ticket_id, close_notes, expected_state = gateway.close_calls[0]
+    assert ticket_id == TICKET_ID
+    assert expected_state == "open"
+    key = f"wrapup:{call.id}:close:{TICKET_ID}"
+    assert close_notes.count(correlation_marker(key)) == 1
+    assert close_notes.count(result.summary.summary) == 1
     assert "My password reset is finished." in result.summary.summary
-    assert gateway.close_calls[0][1] == result.summary.summary
     assert repository.call.disposition == "closed"
     assert repository.complete_calls == 1
     assert len(model.calls) == 1
@@ -348,6 +417,49 @@ async def test_repeated_wrapup_returns_the_persisted_result_without_repeating_si
     assert len(gateway.close_calls) == 1
     assert len(model.calls) == 1
     assert repository.complete_calls == 1
+
+
+async def test_retry_after_close_crash_does_not_duplicate_or_escalate() -> None:
+    class CrashSimulation(BaseException):
+        pass
+
+    class CrashingCloseGateway(MockServiceNowGateway):
+        def __init__(self) -> None:
+            super().__init__([_ticket()], owner_subject=SUBJECT)
+            self.crashed = False
+
+        async def close_ticket(
+            self, ticket_id: str, notes: str, expected_state: str
+        ) -> Ticket:
+            result = await super().close_ticket(ticket_id, notes, expected_state)
+            if not self.crashed:
+                self.crashed = True
+                raise CrashSimulation()
+            return result
+
+    call = _call()
+    transcript = _conversation()
+    repository = FakeRepository(call)
+    gateway = CrashingCloseGateway()
+    service, _, _ = _service(repository, transcript, answer_gateway=gateway)
+    key = f"wrapup:{call.id}:close:{TICKET_ID}"
+
+    with pytest.raises(CrashSimulation):
+        await service.run(call.id, transcript)
+    assert repository.result is None
+    assert correlation_marker(key) in (await gateway.get_ticket(TICKET_ID)).work_notes
+
+    result = await service.run(call.id, transcript)
+
+    assert result.disposition == "closed"
+    assert len(gateway.close_calls) == 1
+    assert gateway.update_calls == []
+    assert gateway.escalate_calls == []
+    closed = await gateway.get_ticket(TICKET_ID)
+    assert closed.state == "closed"
+    assert closed.work_notes is not None
+    assert closed.work_notes.count(correlation_marker(key)) == 1
+    assert repository.intents[key].status == "completed"
 
 
 async def test_summary_uses_only_exact_transcript_evidence() -> None:

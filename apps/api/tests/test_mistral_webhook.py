@@ -1,25 +1,27 @@
-"""Task 9: signed Mistral intake, atomic deduplication, and durable enqueue."""
+"""Task 9: signed Mistral intake and atomic webhook/outbox persistence."""
 
 import asyncio
 import hashlib
 import hmac
 import json
-from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from db.models.dda_call_center import CallIdentity, TicketAction, WebhookEvent
-from dda_call_center.adapters.base import GatewayTimeoutError
+from db.models.dda_call_center import (
+    CallIdentity,
+    Notification,
+    TicketAction,
+    WebhookEvent,
+    WrapupOutbox,
+)
 from dda_call_center.db import get_session
 from dda_call_center.models import (
     CallCreate,
     ConsentEvidence,
     VerifiedIdentity,
-    WrapupInput,
     WrapupResult,
 )
 from dda_call_center.repositories import CallRepository
-from dda_call_center.services.wrapup import DurableWrapupEnqueuer
 from env.dda_call_center import Settings
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -65,19 +67,7 @@ def _body(*, session_id: str = SESSION_ID, transcript: object = _UNSET) -> bytes
     ).encode()
 
 
-class FakeEnqueuer:
-    def __init__(self, failures: int = 0) -> None:
-        self.failures = failures
-        self.calls: list[WrapupInput] = []
-
-    async def enqueue(self, wrapup: WrapupInput) -> None:
-        self.calls.append(wrapup)
-        if self.failures:
-            self.failures -= 1
-            raise GatewayTimeoutError("synthetic workflow enqueue timeout")
-
-
-def _app(sessions: async_sessionmaker[AsyncSession], enqueuer: FakeEnqueuer):
+def _app(sessions: async_sessionmaker[AsyncSession]):
     # Imported lazily after apps/api/tests/conftest.py disables telemetry.
     from api.dda import create_app
 
@@ -88,7 +78,6 @@ def _app(sessions: async_sessionmaker[AsyncSession], enqueuer: FakeEnqueuer):
             yield session
 
     app.dependency_overrides[get_session] = override_session
-    app.state.wrapup_enqueuer = enqueuer
     return app
 
 
@@ -117,23 +106,34 @@ async def _webhook_rows(
         return list(result)
 
 
+async def _outbox_rows(
+    sessions: async_sessionmaker[AsyncSession],
+) -> list[WrapupOutbox]:
+    async with sessions() as session:
+        return list(await session.scalars(select(WrapupOutbox)))
+
+
+async def _post(client, body: bytes, *, signature: str | None = None):
+    return await client.post(
+        WEBHOOK,
+        content=body,
+        headers={"x-mistral-signature": signature or _signature(body)},
+    )
+
+
 @pytest.mark.asyncio
-async def test_invalid_signature_is_401_and_never_enqueues(
+async def test_invalid_signature_is_401_and_never_writes_outbox(
     database_url: str, sessions: async_sessionmaker[AsyncSession]
 ) -> None:
     call_id = await _create_call(sessions)
-    enqueuer = FakeEnqueuer()
-    app = _app(sessions, enqueuer)
-    body = _body()
+    app = _app(sessions)
 
     async with make_client(app) as client:
-        response = await client.post(
-            WEBHOOK, content=body, headers={"x-mistral-signature": "hmac-sha256=" + "0" * 64}
-        )
+        response = await _post(client, _body(), signature="hmac-sha256=" + "0" * 64)
 
     assert response.status_code == 401
-    assert enqueuer.calls == []
     assert await _webhook_rows(sessions) == []
+    assert await _outbox_rows(sessions) == []
     rejected = await _webhook_rows(sessions, "invalid_signature")
     assert len(rejected) == 1
     assert rejected[0].processing_state == "rejected"
@@ -146,169 +146,117 @@ async def test_raw_body_hmac_rejects_a_one_byte_change(
     database_url: str, sessions: async_sessionmaker[AsyncSession]
 ) -> None:
     await _create_call(sessions)
-    enqueuer = FakeEnqueuer()
-    app = _app(sessions, enqueuer)
+    app = _app(sessions)
     original = _body()
     changed = original.replace(b"call_ended", b"call_Ended", 1)
 
     async with make_client(app) as client:
-        response = await client.post(
-            WEBHOOK,
-            content=changed,
-            headers={"x-mistral-signature": _signature(original)},
-        )
+        response = await _post(client, changed, signature=_signature(original))
 
     assert response.status_code == 401
-    assert enqueuer.calls == []
+    assert await _outbox_rows(sessions) == []
 
 
 @pytest.mark.asyncio
-async def test_valid_call_ended_acknowledges_and_enqueues_only_wrapup(
+async def test_valid_call_ended_acknowledges_and_atomically_writes_outbox(
     database_url: str, sessions: async_sessionmaker[AsyncSession]
 ) -> None:
     call_id = await _create_call(sessions)
-    enqueuer = FakeEnqueuer()
-    app = _app(sessions, enqueuer)
+    app = _app(sessions)
     body = _body()
 
     async with make_client(app) as client:
-        response = await client.post(
-            WEBHOOK, content=body, headers={"x-mistral-signature": _signature(body)}
-        )
+        response = await _post(client, body)
 
     assert response.status_code == 202
     payload = response.json()
     assert payload["status"] == "accepted"
     assert payload["duplicate"] is False
     assert UUID(payload["call_id"]) == call_id
-    assert len(enqueuer.calls) == 1
-    wrapup = enqueuer.calls[0]
-    assert wrapup.call_id == call_id
-    assert wrapup.transcript is not None
-    assert [(turn.speaker, turn.text) for turn in wrapup.transcript] == [
-        ("agent", "Should I close ticket INC0000001?"),
-        ("caller", "Yes"),
-    ]
-    # A fast acknowledgement starts durable work; it does not run wrap-up inline.
     assert payload["disposition"] == "pending"
+    webhooks = await _webhook_rows(sessions)
+    outbox = await _outbox_rows(sessions)
+    assert len(webhooks) == len(outbox) == 1
+    assert webhooks[0].payload_hash == hashlib.sha256(body).hexdigest()
+    assert outbox[0].call_id == call_id
+    assert outbox[0].session_id == SESSION_ID
+    assert outbox[0].event == "call_ended"
+    assert outbox[0].payload_hash == webhooks[0].payload_hash
+    assert outbox[0].execution_id == f"dda-wrapup-{call_id}"
+    assert outbox[0].state == "pending"
+    assert outbox[0].result is None
+    async with sessions() as session:
+        # Acknowledgement does not execute wrap-up or ticket side effects inline.
+        assert await CallRepository(session).get_wrapup_result(call_id) is None
+        assert await session.scalar(select(func.count()).select_from(TicketAction)) == 0
 
 
 @pytest.mark.asyncio
-async def test_duplicate_call_ended_is_acknowledged_without_repeating_enqueue(
+async def test_duplicate_call_ended_is_acknowledged_without_repeating_outbox(
     database_url: str, sessions: async_sessionmaker[AsyncSession]
 ) -> None:
     await _create_call(sessions)
-    enqueuer = FakeEnqueuer()
-    app = _app(sessions, enqueuer)
+    app = _app(sessions)
     body = _body()
 
     async with make_client(app) as client:
-        first = await client.post(
-            WEBHOOK, content=body, headers={"x-mistral-signature": _signature(body)}
-        )
-        second = await client.post(
-            WEBHOOK, content=body, headers={"x-mistral-signature": _signature(body)}
-        )
+        first = await _post(client, body)
+        second = await _post(client, body)
 
-    assert first.status_code == 202
-    assert second.status_code == 202
+    assert first.status_code == second.status_code == 202
     assert second.json()["duplicate"] is True
-    assert len(enqueuer.calls) == 1
     assert len(await _webhook_rows(sessions)) == 1
+    assert len(await _outbox_rows(sessions)) == 1
 
 
 @pytest.mark.asyncio
-async def test_concurrent_duplicates_have_one_dedup_winner_and_one_enqueue(
+async def test_concurrent_duplicates_have_one_dedup_winner_and_one_outbox_row(
     database_url: str, sessions: async_sessionmaker[AsyncSession]
 ) -> None:
     await _create_call(sessions)
-    enqueuer = FakeEnqueuer()
-    app = _app(sessions, enqueuer)
+    app = _app(sessions)
     body = _body()
 
     async with make_client(app) as client:
-        responses = await asyncio.gather(
-            *[
-                client.post(
-                    WEBHOOK,
-                    content=body,
-                    headers={"x-mistral-signature": _signature(body)},
-                )
-                for _ in range(8)
-            ]
-        )
+        responses = await asyncio.gather(*[_post(client, body) for _ in range(8)])
 
     assert [response.status_code for response in responses] == [202] * 8
     assert sum(response.json()["duplicate"] for response in responses) == 7
-    assert len(enqueuer.calls) == 1
     assert len(await _webhook_rows(sessions)) == 1
+    assert len(await _outbox_rows(sessions)) == 1
 
 
 @pytest.mark.asyncio
-async def test_enqueue_failure_releases_dedup_so_a_retry_can_start_wrapup(
-    database_url: str, sessions: async_sessionmaker[AsyncSession]
-) -> None:
-    await _create_call(sessions)
-    enqueuer = FakeEnqueuer(failures=1)
-    app = _app(sessions, enqueuer)
-    body = _body()
-
-    async with make_client(app) as client:
-        failed = await client.post(
-            WEBHOOK, content=body, headers={"x-mistral-signature": _signature(body)}
-        )
-        retry = await client.post(
-            WEBHOOK, content=body, headers={"x-mistral-signature": _signature(body)}
-        )
-        duplicate = await client.post(
-            WEBHOOK, content=body, headers={"x-mistral-signature": _signature(body)}
-        )
-
-    assert failed.status_code == 503
-    assert retry.status_code == 202
-    assert retry.json()["duplicate"] is False
-    assert duplicate.status_code == 202
-    assert duplicate.json()["duplicate"] is True
-    assert len(enqueuer.calls) == 2
-    assert len(await _webhook_rows(sessions)) == 1
-
-
-@pytest.mark.asyncio
-async def test_missing_best_effort_transcript_is_passed_as_missing_for_gateway_retrieval(
+async def test_missing_best_effort_transcript_is_accepted_for_gateway_retrieval(
     database_url: str, sessions: async_sessionmaker[AsyncSession]
 ) -> None:
     call_id = await _create_call(sessions)
-    enqueuer = FakeEnqueuer()
-    app = _app(sessions, enqueuer)
-    body = _body(transcript=None)
+    app = _app(sessions)
 
     async with make_client(app) as client:
-        response = await client.post(
-            WEBHOOK, content=body, headers={"x-mistral-signature": _signature(body)}
-        )
+        response = await _post(client, _body(transcript=None))
 
     assert response.status_code == 202
-    assert enqueuer.calls[0].call_id == call_id
-    assert enqueuer.calls[0].transcript is None
+    outbox = await _outbox_rows(sessions)
+    assert len(outbox) == 1
+    assert outbox[0].call_id == call_id
+    # The durable workflow input contains only call_id; the worker retrieves the transcript.
+    assert outbox[0].result is None
 
 
 @pytest.mark.asyncio
-async def test_unknown_session_is_accepted_for_review_without_enqueue(
+async def test_unknown_session_is_accepted_for_review_without_outbox(
     database_url: str, sessions: async_sessionmaker[AsyncSession]
 ) -> None:
-    enqueuer = FakeEnqueuer()
-    app = _app(sessions, enqueuer)
-    body = _body(session_id="unknown-synthetic-session")
+    app = _app(sessions)
 
     async with make_client(app) as client:
-        response = await client.post(
-            WEBHOOK, content=body, headers={"x-mistral-signature": _signature(body)}
-        )
+        response = await _post(client, _body(session_id="unknown-synthetic-session"))
 
     assert response.status_code == 202
     assert response.json()["disposition"] == "review_required"
     assert response.json()["call_id"] is None
-    assert enqueuer.calls == []
+    assert await _outbox_rows(sessions) == []
     rows = await _webhook_rows(sessions)
     assert len(rows) == 1
     assert rows[0].processing_state == "review_required"
@@ -318,77 +266,19 @@ async def test_unknown_session_is_accepted_for_review_without_enqueue(
 async def test_signed_malformed_json_is_400_and_not_enqueued(
     database_url: str, sessions: async_sessionmaker[AsyncSession]
 ) -> None:
-    enqueuer = FakeEnqueuer()
-    app = _app(sessions, enqueuer)
+    app = _app(sessions)
     body = b"{not-json"
 
     async with make_client(app) as client:
-        response = await client.post(
-            WEBHOOK, content=body, headers={"x-mistral-signature": _signature(body)}
-        )
+        response = await _post(client, body)
 
     assert response.status_code == 400
-    assert enqueuer.calls == []
+    assert await _webhook_rows(sessions) == []
+    assert await _outbox_rows(sessions) == []
 
 
 @pytest.mark.asyncio
-async def test_durable_enqueuer_uses_a_deterministic_execution_id() -> None:
-    class FakeWorkflows:
-        def __init__(self) -> None:
-            self.calls: list[dict[str, Any]] = []
-
-        async def execute_workflow_async(self, **kwargs: Any) -> None:
-            self.calls.append(kwargs)
-
-    class FakeClient:
-        def __init__(self) -> None:
-            self.workflows = FakeWorkflows()
-
-    client = FakeClient()
-    enqueuer = DurableWrapupEnqueuer(client=client)
-    call_id = uuid4()
-    wrapup = WrapupInput(call_id=call_id)
-
-    await enqueuer.enqueue(wrapup)
-
-    assert client.workflows.calls == [
-        {
-            "workflow_identifier": "dda_call_wrapup",
-            "input": wrapup.model_dump(mode="json"),
-            "execution_id": f"dda-wrapup-{call_id}",
-        }
-    ]
-
-
-@pytest.mark.asyncio
-async def test_webhook_dedup_record_is_atomic_in_postgres(
-    database_url: str, sessions: async_sessionmaker[AsyncSession]
-) -> None:
-    """The route tests above exercise the winner; this checks the actual unique row count."""
-
-    await _create_call(sessions)
-    enqueuer = FakeEnqueuer()
-    app = _app(sessions, enqueuer)
-    body = _body()
-    async with make_client(app) as client:
-        await asyncio.gather(
-            *[
-                client.post(
-                    WEBHOOK,
-                    content=body,
-                    headers={"x-mistral-signature": _signature(body)},
-                )
-                for _ in range(4)
-            ]
-        )
-    async with sessions() as session:
-        count = await session.scalar(select(func.count()).select_from(WebhookEvent))
-    assert count == 1
-    assert len(enqueuer.calls) == 1
-
-
-@pytest.mark.asyncio
-async def test_wrapup_result_and_genesys_disposition_round_trip_in_postgres(
+async def test_wrapup_result_and_pending_genesys_disposition_round_trip_in_postgres(
     database_url: str, sessions: async_sessionmaker[AsyncSession]
 ) -> None:
     call_id = await _create_call(sessions)
@@ -419,8 +309,10 @@ async def test_wrapup_result_and_genesys_disposition_round_trip_in_postgres(
         call = await repository.get(call_id)
         stored_identity = await repository.get_identity(call_id)
         stored_result = await repository.get_wrapup_result(call_id)
-        action_count = await session.scalar(
-            select(func.count()).select_from(TicketAction)
+        notification = await repository.get_genesys_notification(call_id)
+        action_count = await session.scalar(select(func.count()).select_from(TicketAction))
+        notification_count = await session.scalar(
+            select(func.count()).select_from(Notification)
         )
 
     assert call is not None
@@ -430,7 +322,13 @@ async def test_wrapup_result_and_genesys_disposition_round_trip_in_postgres(
     assert stored_identity is not None
     assert stored_identity.subject == identity.subject
     assert stored_result == result
-    assert action_count == 1
+    assert action_count == notification_count == 1
+    assert notification is not None
+    assert notification.channel == "genesys_disposition"
+    assert notification.idempotency_key == f"genesys-disposition:{call_id}"
+    assert notification.delivery_state == "pending"
+    assert notification.provider_reference is None
+    assert notification.delivered_at is None
 
     async with sessions() as session:
         repository = CallRepository(session)
@@ -440,7 +338,11 @@ async def test_wrapup_result_and_genesys_disposition_round_trip_in_postgres(
             None,
         )
         call_after_duplicate = await repository.get(call_id)
+        notification_count = await session.scalar(
+            select(func.count()).select_from(Notification)
+        )
 
     assert duplicate == result
     assert call_after_duplicate is not None
     assert call_after_duplicate.disposition == "closed"
+    assert notification_count == 1

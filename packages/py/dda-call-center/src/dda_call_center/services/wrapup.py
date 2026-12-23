@@ -1,10 +1,10 @@
 """Signed Mistral intake and consent-safe durable wrap-up (plan task 9).
 
-The HTTP boundary verifies the raw-body HMAC, atomically claims ``session_id + event`` and only
-then enqueues durable work. Wrap-up uses exact transcript evidence for summaries, deterministic
-consent evaluation, and Task 7's verified ownership/consent/state guards. Task 10 consumes the
-returned `NotificationDispatch`; this module deliberately implements no notification template or
-transport.
+The HTTP boundary verifies the raw-body HMAC, then commits the ``session_id + event`` dedup record
+and its durable outbox row in one transaction. Wrap-up uses exact transcript evidence for
+summaries, deterministic consent evaluation, and Task 7's verified ownership/consent/state guards.
+Task 10 consumes the returned `NotificationDispatch`; this module deliberately implements no
+notification template or transport.
 """
 
 import hashlib
@@ -12,7 +12,7 @@ import json
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any, Protocol, runtime_checkable
+from typing import Protocol
 from uuid import UUID
 
 from db import get_session_maker
@@ -33,11 +33,11 @@ from dda_call_center.models import (
     TranscriptTurn,
     VerifiedIdentity,
     WebhookEventCreate,
-    WrapupInput,
     WrapupResult,
 )
 from dda_call_center.repositories import CallRepository
 from dda_call_center.services.consent import evaluate_closure_consent
+from dda_call_center.services.outbox import WrapupOutboxRepository
 from dda_call_center.services.tickets import (
     ConsentRequired,
     TicketOwnershipError,
@@ -58,10 +58,6 @@ class InvalidMistralSignature(ValueError):
 
 class MalformedMistralWebhook(ValueError):
     """A correctly signed webhook does not have the documented envelope."""
-
-
-class WrapupEnqueueError(RuntimeError):
-    """Durable work could not be enqueued; the dedup claim was released for retry."""
 
 
 class WrapupConfigurationError(RuntimeError):
@@ -99,45 +95,35 @@ class WrapupRepository(Protocol):
     ) -> WrapupResult: ...
 
 
-class WebhookRepository(Protocol):
-    async def get_by_mistral_session_id(self, session_id: str) -> CallRecord | None: ...
-
+class _SecurityEventRecorder(Protocol):
     async def record_webhook(self, event: WebhookEventCreate) -> bool: ...
 
-    async def release_webhook(
-        self, *, provider: str, session_id: str, event: str
-    ) -> None: ...
+
+class WebhookRepository(_SecurityEventRecorder, Protocol):
+    async def get_by_mistral_session_id(self, session_id: str) -> CallRecord | None: ...
+
+    async def enqueue_webhook(self, event: WebhookEventCreate, call_id: UUID) -> bool: ...
 
 
-@runtime_checkable
-class WrapupEnqueuer(Protocol):
-    async def enqueue(self, wrapup: WrapupInput) -> None: ...
+class _PostgresWebhookRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._calls = CallRepository(session)
+        self._outbox = WrapupOutboxRepository(session)
+
+    async def get_by_mistral_session_id(self, session_id: str) -> CallRecord | None:
+        return await self._calls.get_by_mistral_session_id(session_id)
+
+    async def enqueue_webhook(self, event: WebhookEventCreate, call_id: UUID) -> bool:
+        return await self._outbox.enqueue_webhook(event, call_id)
+
+    async def record_webhook(self, event: WebhookEventCreate) -> bool:
+        return await self._calls.record_webhook(event)
 
 
 class NotificationDispatcher(Protocol):
     """Task 10 boundary. Task 9 returns a dispatch DTO and never calls a transport."""
 
     async def dispatch(self, notification: NotificationDispatch) -> None: ...
-
-
-class DurableWrapupEnqueuer:
-    """Start one deterministic durable execution; duplicate IDs converge on the same work."""
-
-    def __init__(self, client: Any | None = None) -> None:
-        self._client = client
-
-    async def enqueue(self, wrapup: WrapupInput) -> None:
-        client = self._client
-        if client is None:
-            # Imported lazily so domain tests and the determinism sandbox import no API client.
-            from mistralai_capabilities.workflows.client import get_client
-
-            client = await get_client()
-        await client.workflows.execute_workflow_async(
-            workflow_identifier=WRAPUP_WORKFLOW_NAME,
-            input=wrapup.model_dump(mode="json"),
-            execution_id=f"dda-wrapup-{wrapup.call_id}",
-        )
 
 
 class ExtractiveSummaryModel:
@@ -253,6 +239,7 @@ class WrapupService:
                 reason="Summary evidence is not grounded in the transcript",
             )
 
+        tickets = self._tickets.for_call(call_id)
         ticket_id = summary.ticket_id
         if ticket_id is None:
             final_summary = summary.model_copy(update={"disposition": "completed"})
@@ -270,8 +257,12 @@ class WrapupService:
             )
         evidence = evaluate_closure_consent(final_transcript, ticket_id)
         if evidence is not None:
-            return await self._close(call_id, ticket_id, evidence, summary, identity)
-        return await self._leave_open(call_id, ticket_id, summary, identity)
+            return await self._close(
+                call_id, ticket_id, evidence, summary, identity, tickets=tickets
+            )
+        return await self._leave_open(
+            call_id, ticket_id, summary, identity, tickets=tickets
+        )
 
     async def _retrieve_transcript(self, call: CallRecord) -> list[TranscriptTurn]:
         if call.mistral_session_id is None:
@@ -290,14 +281,17 @@ class WrapupService:
         evidence: ConsentEvidence,
         summary: CallSummary,
         identity: VerifiedIdentity,
+        *,
+        tickets: TicketService,
     ) -> WrapupResult:
         closure_summary = summary.model_copy(update={"disposition": "closed"})
         try:
-            await self._tickets.close_with_consent(
+            await tickets.close_with_consent(
                 ticket_id,
                 evidence,
                 closure_summary,
                 identity=identity,
+                idempotency_key=f"wrapup:{call_id}:close:{ticket_id}",
             )
         except TicketOwnershipError:
             return await self._review(
@@ -308,22 +302,16 @@ class WrapupService:
                 reason="Ticket ownership could not be verified",
             )
         except ConsentRequired:
-            return await self._leave_open(call_id, ticket_id, summary, identity)
+            return await self._leave_open(
+                call_id, ticket_id, summary, identity, tickets=tickets
+            )
         except TicketStateError:
-            reason = "Ticket state changed before closure; human review is required"
-            try:
-                await self._tickets.escalate_with_identity(
-                    ticket_id, reason, identity=identity
-                )
-            except TicketOwnershipError:
-                pass
             return await self._review(
                 call_id,
                 ticket_id=ticket_id,
                 summary=summary,
                 evidence=evidence,
-                ticket_action="escalate",
-                reason=reason,
+                reason="Ticket state is uncertain; review required",
             )
         return await self._persist(
             self._result(
@@ -343,6 +331,8 @@ class WrapupService:
         ticket_id: str,
         summary: CallSummary,
         identity: VerifiedIdentity,
+        *,
+        tickets: TicketService,
     ) -> WrapupResult:
         final_summary = summary.model_copy(
             update={"disposition": "follow_up_required"}
@@ -352,10 +342,11 @@ class WrapupService:
             f"{summary.summary}"
         )
         try:
-            await self._tickets.update_with_identity(
+            await tickets.update_with_identity(
                 ticket_id,
                 TicketUpdate(work_notes=notes),
                 identity=identity,
+                idempotency_key=f"wrapup:{call_id}:update:{ticket_id}",
             )
         except TicketOwnershipError:
             return await self._review(
@@ -363,6 +354,13 @@ class WrapupService:
                 ticket_id=ticket_id,
                 summary=summary,
                 reason="Ticket ownership could not be verified",
+            )
+        except TicketStateError:
+            return await self._review(
+                call_id,
+                ticket_id=ticket_id,
+                summary=summary,
+                reason="Ticket state is uncertain; review required",
             )
         return await self._persist(
             self._result(
@@ -510,7 +508,7 @@ def _parse_webhook(raw_body: bytes) -> _WebhookPayload:
 
 
 async def _record_rejected_signature(
-    repository: WebhookRepository, raw_body: bytes
+    repository: _SecurityEventRecorder, raw_body: bytes
 ) -> None:
     digest = hashlib.sha256(raw_body).hexdigest()
     try:
@@ -532,20 +530,22 @@ async def _handle_valid_webhook(
     payload: _WebhookPayload,
     raw_body: bytes,
     repository: WebhookRepository,
-    enqueuer: WrapupEnqueuer,
 ) -> AcceptedWebhook:
     if payload.event != _CALL_ENDED:
         return AcceptedWebhook(disposition="ignored")
     call = await repository.get_by_mistral_session_id(payload.session_id)
-    first_delivery = await repository.record_webhook(
-        WebhookEventCreate(
-            provider=_MISTRAL_PROVIDER,
-            event=payload.event,
-            session_id=payload.session_id,
-            payload_hash=hashlib.sha256(raw_body).hexdigest(),
-            processing_state="received" if call is not None else "review_required",
-        )
+    event = WebhookEventCreate(
+        provider=_MISTRAL_PROVIDER,
+        event=payload.event,
+        session_id=payload.session_id,
+        payload_hash=hashlib.sha256(raw_body).hexdigest(),
+        processing_state="received" if call is not None else "review_required",
     )
+    if call is None:
+        first_delivery = await repository.record_webhook(event)
+    else:
+        # Dedup and outbox insertion commit together; no workflow start occurs here.
+        first_delivery = await repository.enqueue_webhook(event, call.id)
     if not first_delivery:
         return AcceptedWebhook(
             duplicate=True,
@@ -558,20 +558,6 @@ async def _handle_valid_webhook(
         )
     if call is None:
         return AcceptedWebhook(disposition="review_required")
-    try:
-        await enqueuer.enqueue(
-            WrapupInput(call_id=call.id, transcript=payload.transcript)
-        )
-    except Exception:
-        try:
-            await repository.release_webhook(
-                provider=_MISTRAL_PROVIDER,
-                session_id=payload.session_id,
-                event=payload.event,
-            )
-        except Exception:
-            pass
-        raise WrapupEnqueueError("durable wrap-up could not be enqueued") from None
     return AcceptedWebhook(call_id=call.id, disposition="pending")
 
 
@@ -582,9 +568,8 @@ async def handle_mistral_webhook(
     settings: Settings | None = None,
     session: AsyncSession | None = None,
     repository: WebhookRepository | None = None,
-    enqueuer: WrapupEnqueuer | None = None,
 ) -> AcceptedWebhook:
-    """Verify, deduplicate, and enqueue; never execute wrap-up in the HTTP request."""
+    """Verify and atomically write dedup+outbox; never start work in the request."""
 
     selected_settings = settings if settings is not None else Settings.from_env()
     secret = selected_settings.mistral_webhook_secret
@@ -609,16 +594,13 @@ async def handle_mistral_webhook(
 
     # Parsing and all side effects happen only after raw-body verification.
     payload = _parse_webhook(raw_body)
-    selected_enqueuer = enqueuer if enqueuer is not None else DurableWrapupEnqueuer()
     if repository is not None:
-        return await _handle_valid_webhook(
-            payload, raw_body, repository, selected_enqueuer
-        )
+        return await _handle_valid_webhook(payload, raw_body, repository)
     if session is not None:
         return await _handle_valid_webhook(
-            payload, raw_body, CallRepository(session), selected_enqueuer
+            payload, raw_body, _PostgresWebhookRepository(session)
         )
     async with get_session_maker()() as owned:
         return await _handle_valid_webhook(
-            payload, raw_body, CallRepository(owned), selected_enqueuer
+            payload, raw_body, _PostgresWebhookRepository(owned)
         )

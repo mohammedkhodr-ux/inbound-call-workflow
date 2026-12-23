@@ -11,6 +11,7 @@ from typing import Protocol, runtime_checkable
 from dda_call_center.models import (
     DeliveryResult,
     EmailMessage,
+    GenesysDisposition,
     OIDCIdentityExpectation,
     OIDCTokenResult,
     SmsMessage,
@@ -106,6 +107,21 @@ class NotificationGateway(Protocol):
         self, message: SmsMessage, idempotency_key: str
     ) -> DeliveryResult:
         """Send an SMS; retries reuse the same idempotency key."""
+        ...
+
+
+@runtime_checkable
+class GenesysGateway(Protocol):
+    """Genesys disposition re-read and delivery through an injectable transport."""
+
+    async def get_disposition(self, conversation_id: str) -> GenesysDisposition | None:
+        """Return the currently recorded disposition, if any."""
+        ...
+
+    async def send_disposition(
+        self, disposition: GenesysDisposition, idempotency_key: str
+    ) -> DeliveryResult:
+        """Deliver with a stable key; callers re-read before every retry."""
         ...
 
 

@@ -46,11 +46,8 @@ from dda_call_center.services.oidc_state_store import (
     OIDCStateStoreError,
 )
 from dda_call_center.services.wrapup import (
-    DurableWrapupEnqueuer,
     InvalidMistralSignature,
     MalformedMistralWebhook,
-    WrapupEnqueueError,
-    WrapupEnqueuer,
     handle_mistral_webhook,
 )
 from env.dda_call_center import Settings
@@ -82,15 +79,6 @@ def _notification_gateway(request: Request) -> NotificationGateway:
     if not isinstance(gateway, NotificationGateway):
         raise HTTPException(status_code=503, detail="SMS delivery is not configured")
     return gateway
-
-
-def _wrapup_enqueuer(request: Request) -> WrapupEnqueuer:
-    enqueuer = getattr(request.app.state, "wrapup_enqueuer", None)
-    return (
-        enqueuer
-        if isinstance(enqueuer, WrapupEnqueuer)
-        else DurableWrapupEnqueuer()
-    )
 
 
 async def _record_rejected_signature(session: AsyncSession, raw_body: bytes) -> None:
@@ -193,7 +181,7 @@ async def genesys_webhook(
 @router.post(
     "/mistral",
     operation_id="dda_mistral_webhook",
-    summary="Verify and deduplicate a Mistral call event, then enqueue durable wrap-up",
+    summary="Verify a Mistral call event and atomically record durable wrap-up",
     status_code=202,
 )
 async def mistral_webhook(
@@ -207,7 +195,6 @@ async def mistral_webhook(
             request.headers.get(MISTRAL_SIGNATURE_HEADER, ""),
             settings=_settings(request),
             session=session,
-            enqueuer=_wrapup_enqueuer(request),
         )
     except InvalidMistralSignature:
         raise HTTPException(status_code=401, detail="Invalid webhook signature") from None
@@ -216,10 +203,6 @@ async def mistral_webhook(
     except MistralConfigurationError:
         raise HTTPException(
             status_code=503, detail="Mistral webhook intake is not configured"
-        ) from None
-    except WrapupEnqueueError:
-        raise HTTPException(
-            status_code=503, detail="Durable wrap-up could not be enqueued"
         ) from None
     except SQLAlchemyError:
         await session.rollback()

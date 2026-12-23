@@ -18,8 +18,10 @@ ticket open and raise a value-free error carrying no ticket or caller data.
 All ticket and summary text is treated as untrusted data, never as instructions.
 """
 
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
-from typing import Protocol
+from typing import NoReturn, Protocol
+from uuid import UUID
 
 from dda_call_center.adapters.base import GatewayStateError, ServiceNowGateway
 from dda_call_center.models import (
@@ -29,6 +31,7 @@ from dda_call_center.models import (
     DTO,
     Ticket,
     TicketCreate,
+    TicketIntent,
     TicketUpdate,
     VerifiedIdentity,
 )
@@ -66,6 +69,51 @@ class TicketStateError(TicketServiceError):
 
 class ConsentRequired(TicketServiceError):
     """Closure consent is missing, ambiguous, declined, or for a different ticket."""
+
+
+class TicketIntentConfigurationError(TicketServiceError):
+    """An idempotent write was requested without its persistence/call context."""
+
+
+class TicketIntentRepository(Protocol):
+    async def get_ticket_intent(self, idempotency_key: str) -> TicketIntent | None: ...
+
+    async def save_ticket_intent(self, intent: TicketIntent) -> TicketIntent: ...
+
+    async def record_ticket_intent_attempt(
+        self, idempotency_key: str
+    ) -> TicketIntent: ...
+
+    async def complete_ticket_intent(
+        self,
+        idempotency_key: str,
+        ticket: Ticket,
+        *,
+        provider_reference: str | None = None,
+    ) -> TicketIntent: ...
+
+    async def fail_ticket_intent(
+        self, idempotency_key: str, reason: str
+    ) -> TicketIntent: ...
+
+
+def correlation_marker(idempotency_key: str) -> str:
+    """Stable marker embedded in existing ServiceNow notes/reason fields."""
+
+    return f"[dda-wrapup:{idempotency_key}]"
+
+
+def _marked_notes(idempotency_key: str, text: str, baseline: str | None) -> str:
+    suffix = f"\n{baseline}" if baseline else ""
+    return f"{correlation_marker(idempotency_key)}\n{text}{suffix}"
+
+
+def _has_marker(text: str | None, idempotency_key: str) -> bool:
+    return text is not None and correlation_marker(idempotency_key) in text
+
+
+_CLOSED_STATES = frozenset({"closed", "resolved", "completed", "complete"})
+_UNCERTAIN_REASON = "ticket state is uncertain; review required"
 
 
 class SessionAuthorizer(Protocol):
@@ -158,10 +206,31 @@ class TicketService:
         servicenow: ServiceNowGateway,
         authorizer: SessionAuthorizer,
         sentiment: SentimentService | None = None,
+        *,
+        intent_repository: TicketIntentRepository | None = None,
+        call_id: UUID | None = None,
+        max_attempts: int = 3,
     ) -> None:
+        if max_attempts < 1:
+            raise ValueError("invalid ticket attempt configuration")
         self._servicenow = servicenow
         self._authorizer = authorizer
         self._sentiment = sentiment if sentiment is not None else SentimentService()
+        self._intent_repository = intent_repository
+        self._call_id = call_id
+        self._max_attempts = max_attempts
+
+    def for_call(self, call_id: UUID) -> "TicketService":
+        """Bind the same guards and intent store to one post-call wrap-up."""
+
+        return TicketService(
+            self._servicenow,
+            self._authorizer,
+            self._sentiment,
+            intent_repository=self._intent_repository,
+            call_id=call_id,
+            max_attempts=self._max_attempts,
+        )
 
     async def list_context(self, identity: VerifiedIdentity) -> TicketContext:
         """List tickets scoped to the verified subject, with the tone-only sentiment label."""
@@ -177,7 +246,12 @@ class TicketService:
         return await self._servicenow.create_ticket(request)
 
     async def update(
-        self, ticket_id: str, request: TicketUpdate, session: CallSession
+        self,
+        ticket_id: str,
+        request: TicketUpdate,
+        session: CallSession,
+        *,
+        idempotency_key: str | None = None,
     ) -> Ticket:
         identity = await self._authorize(session, CallAction.UPDATE_TICKET)
         if request.state is not None:
@@ -186,14 +260,35 @@ class TicketService:
                 "ticket state changes are not allowed through update"
             )
         await self._require_ownership(identity, ticket_id)
-        return await self._servicenow.update_ticket(ticket_id, request)
+        if idempotency_key is None:
+            return await self._servicenow.update_ticket(ticket_id, request)
+        return await self._update_intent(
+            session.call_id,
+            ticket_id,
+            request,
+            identity,
+            idempotency_key,
+        )
 
     async def escalate(
-        self, ticket_id: str, reason: str, session: CallSession
+        self,
+        ticket_id: str,
+        reason: str,
+        session: CallSession,
+        *,
+        idempotency_key: str | None = None,
     ) -> Ticket:
         identity = await self._authorize(session, CallAction.ESCALATE_TICKET)
         await self._require_ownership(identity, ticket_id)
-        return await self._servicenow.escalate_ticket(ticket_id, reason)
+        if idempotency_key is None:
+            return await self._servicenow.escalate_ticket(ticket_id, reason)
+        return await self._escalate_intent(
+            session.call_id,
+            ticket_id,
+            reason,
+            identity,
+            idempotency_key,
+        )
 
     async def update_with_identity(
         self,
@@ -201,23 +296,47 @@ class TicketService:
         request: TicketUpdate,
         *,
         identity: VerifiedIdentity,
+        idempotency_key: str | None = None,
+        call_id: UUID | None = None,
     ) -> Ticket:
-        """Post-call update with the same verified-ownership guard; state still cannot change."""
+        """Post-call update with verified ownership and optional crash recovery."""
 
         if request.state is not None:
             raise TicketActionNotAllowedError(
                 "ticket state changes are not allowed through update"
             )
         await self._require_ownership(identity, ticket_id)
-        return await self._servicenow.update_ticket(ticket_id, request)
+        if idempotency_key is None:
+            return await self._servicenow.update_ticket(ticket_id, request)
+        return await self._update_intent(
+            self._resolve_call_id(call_id),
+            ticket_id,
+            request,
+            identity,
+            idempotency_key,
+        )
 
     async def escalate_with_identity(
-        self, ticket_id: str, reason: str, *, identity: VerifiedIdentity
+        self,
+        ticket_id: str,
+        reason: str,
+        *,
+        identity: VerifiedIdentity,
+        idempotency_key: str | None = None,
+        call_id: UUID | None = None,
     ) -> Ticket:
-        """Post-call escalation with verified ownership and no implicit closure."""
+        """Post-call escalation with verified ownership and optional crash recovery."""
 
         await self._require_ownership(identity, ticket_id)
-        return await self._servicenow.escalate_ticket(ticket_id, reason)
+        if idempotency_key is None:
+            return await self._servicenow.escalate_ticket(ticket_id, reason)
+        return await self._escalate_intent(
+            self._resolve_call_id(call_id),
+            ticket_id,
+            reason,
+            identity,
+            idempotency_key,
+        )
 
     async def close_with_consent(
         self,
@@ -226,6 +345,8 @@ class TicketService:
         summary: CallSummary,
         *,
         identity: VerifiedIdentity,
+        idempotency_key: str | None = None,
+        call_id: UUID | None = None,
     ) -> Ticket:
         """Close the exact ticket only on proven, explicit, matching caller consent.
 
@@ -244,6 +365,15 @@ class TicketService:
         if not is_explicit_affirmation(evidence.answer):
             raise ConsentRequired("closure consent is not an explicit affirmation")
         await self._require_ownership(identity, ticket_id)
+        if idempotency_key is not None:
+            return await self._close_intent(
+                self._resolve_call_id(call_id),
+                ticket_id,
+                evidence,
+                summary,
+                identity,
+                idempotency_key,
+            )
         current = await self._servicenow.get_ticket(ticket_id)
         try:
             return await self._servicenow.close_ticket(
@@ -251,6 +381,227 @@ class TicketService:
             )
         except GatewayStateError:
             raise TicketStateError("ticket state changed before closure") from None
+
+    def _resolve_call_id(self, call_id: UUID | None) -> UUID:
+        selected = call_id or self._call_id
+        if selected is None:
+            raise TicketIntentConfigurationError(
+                "idempotent ticket writes require a call context"
+            )
+        return selected
+
+    def _intents(self) -> TicketIntentRepository:
+        if self._intent_repository is None:
+            raise TicketIntentConfigurationError(
+                "idempotent ticket writes require an intent repository"
+            )
+        return self._intent_repository
+
+    async def _prepare_intent(
+        self,
+        *,
+        call_id: UUID,
+        ticket_id: str,
+        action: str,
+        idempotency_key: str,
+        current: Ticket,
+        reason: str | None,
+        evidence: ConsentEvidence | None,
+    ) -> TicketIntent:
+        repository = self._intents()
+        intent = await repository.get_ticket_intent(idempotency_key)
+        if intent is None:
+            intent = await repository.save_ticket_intent(
+                TicketIntent(
+                    idempotency_key=idempotency_key,
+                    call_id=call_id,
+                    ticket_id=ticket_id,
+                    action_type=action,
+                    expected_state=current.state,
+                    expected_work_notes=current.work_notes,
+                    reason=reason,
+                    consent_evidence=evidence,
+                )
+            )
+        if (
+            intent.call_id != call_id
+            or intent.ticket_id != ticket_id
+            or intent.action_type != action
+        ):
+            raise TicketStateError("ticket intent key is already bound")
+        if intent.status == "failed":
+            raise TicketStateError(_UNCERTAIN_REASON)
+        return intent
+
+    async def _uncertain(self, intent: TicketIntent) -> NoReturn:
+        await self._intents().fail_ticket_intent(
+            intent.idempotency_key, _UNCERTAIN_REASON
+        )
+        raise TicketStateError(_UNCERTAIN_REASON)
+
+    async def _already_applied(
+        self, intent: TicketIntent, current: Ticket
+    ) -> bool:
+        """Re-read state/notes/marker; uncertainty never permits another write."""
+
+        key = intent.idempotency_key
+        marked = _has_marker(current.work_notes, key)
+        state = current.state.casefold()
+        if intent.status == "completed" and not marked:
+            await self._uncertain(intent)
+        if intent.action_type == "close":
+            if marked:
+                if state in _CLOSED_STATES:
+                    return True
+                await self._uncertain(intent)
+            if state in _CLOSED_STATES:
+                await self._uncertain(intent)
+        else:
+            if state in _CLOSED_STATES:
+                await self._uncertain(intent)
+            if marked:
+                if current.state != intent.expected_state:
+                    await self._uncertain(intent)
+                return True
+        if (
+            current.state != intent.expected_state
+            or current.work_notes != intent.expected_work_notes
+        ):
+            await self._uncertain(intent)
+        return False
+
+    async def _complete_intent(
+        self, intent: TicketIntent, current: Ticket
+    ) -> Ticket:
+        if intent.status != "completed":
+            await self._intents().complete_ticket_intent(
+                intent.idempotency_key,
+                current,
+                provider_reference=intent.provider_reference,
+            )
+        return current
+
+    async def _record_attempt(self, intent: TicketIntent) -> TicketIntent:
+        if intent.attempts >= self._max_attempts:
+            await self._uncertain(intent)
+        return await self._intents().record_ticket_intent_attempt(
+            intent.idempotency_key
+        )
+
+    async def _execute_intent(
+        self,
+        intent: TicketIntent,
+        current: Ticket,
+        identity: VerifiedIdentity,
+        write: Callable[[TicketIntent], Awaitable[Ticket]],
+    ) -> Ticket:
+        if await self._already_applied(intent, current):
+            return await self._complete_intent(intent, current)
+        intent = await self._record_attempt(intent)
+
+        # Re-read after recording the attempt and immediately before the external write.
+        current = await self._servicenow.get_ticket(intent.ticket_id)
+        if await self._already_applied(intent, current):
+            return await self._complete_intent(intent, current)
+        await self._require_ownership(identity, intent.ticket_id)
+        try:
+            updated = await write(intent)
+        except GatewayStateError:
+            await self._uncertain(intent)
+        return await self._complete_intent(intent, updated)
+
+    async def _update_intent(
+        self,
+        call_id: UUID,
+        ticket_id: str,
+        request: TicketUpdate,
+        identity: VerifiedIdentity,
+        idempotency_key: str,
+    ) -> Ticket:
+        current = await self._servicenow.get_ticket(ticket_id)
+        intent = await self._prepare_intent(
+            call_id=call_id,
+            ticket_id=ticket_id,
+            action="update",
+            idempotency_key=idempotency_key,
+            current=current,
+            reason=request.work_notes,
+            evidence=None,
+        )
+
+        async def write(selected: TicketIntent) -> Ticket:
+            marked = _marked_notes(
+                idempotency_key,
+                request.work_notes or "",
+                selected.expected_work_notes,
+            )
+            return await self._servicenow.update_ticket(
+                ticket_id,
+                request.model_copy(update={"work_notes": marked}),
+            )
+
+        return await self._execute_intent(intent, current, identity, write)
+
+    async def _escalate_intent(
+        self,
+        call_id: UUID,
+        ticket_id: str,
+        reason: str,
+        identity: VerifiedIdentity,
+        idempotency_key: str,
+    ) -> Ticket:
+        current = await self._servicenow.get_ticket(ticket_id)
+        intent = await self._prepare_intent(
+            call_id=call_id,
+            ticket_id=ticket_id,
+            action="escalate",
+            idempotency_key=idempotency_key,
+            current=current,
+            reason=reason,
+            evidence=None,
+        )
+
+        async def write(selected: TicketIntent) -> Ticket:
+            marked = _marked_notes(
+                idempotency_key, reason, selected.expected_work_notes
+            )
+            return await self._servicenow.escalate_ticket(ticket_id, marked)
+
+        return await self._execute_intent(intent, current, identity, write)
+
+    async def _close_intent(
+        self,
+        call_id: UUID,
+        ticket_id: str,
+        evidence: ConsentEvidence,
+        summary: CallSummary,
+        identity: VerifiedIdentity,
+        idempotency_key: str,
+    ) -> Ticket:
+        current = await self._servicenow.get_ticket(ticket_id)
+        intent = await self._prepare_intent(
+            call_id=call_id,
+            ticket_id=ticket_id,
+            action="close",
+            idempotency_key=idempotency_key,
+            current=current,
+            reason=None,
+            evidence=evidence,
+        )
+
+        async def write(selected: TicketIntent) -> Ticket:
+            marked = _marked_notes(
+                idempotency_key,
+                summary.summary,
+                selected.expected_work_notes,
+            )
+            return await self._servicenow.close_ticket(
+                ticket_id,
+                marked,
+                expected_state=selected.expected_state,
+            )
+
+        return await self._execute_intent(intent, current, identity, write)
 
     async def _authorize(
         self, session: CallSession, action: CallAction

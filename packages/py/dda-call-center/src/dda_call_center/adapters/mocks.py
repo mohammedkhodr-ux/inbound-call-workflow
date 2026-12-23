@@ -16,6 +16,7 @@ from dda_call_center.adapters.base import (
 from dda_call_center.models import (
     DeliveryResult,
     EmailMessage,
+    GenesysDisposition,
     OIDCIdentityExpectation,
     OIDCTokenResult,
     SmsMessage,
@@ -146,7 +147,10 @@ class MockServiceNowGateway:
     async def escalate_ticket(self, ticket_id: str, reason: str) -> Ticket:
         self.escalate_calls.append((ticket_id, reason))
         self._raise_if_configured()
-        return self._require(ticket_id)
+        current = self._require(ticket_id)
+        updated = current.model_copy(update={"work_notes": reason})
+        self._tickets[ticket_id] = updated
+        return updated
 
     async def close_ticket(self, ticket_id: str, notes: str, expected_state: str) -> Ticket:
         self.close_calls.append((ticket_id, notes, expected_state))
@@ -157,7 +161,7 @@ class MockServiceNowGateway:
                 f"synthetic ticket {ticket_id} is in state {current.state!r}, "
                 f"not the expected {expected_state!r}"
             )
-        closed = current.model_copy(update={"state": "closed"})
+        closed = current.model_copy(update={"state": "closed", "work_notes": notes})
         self._tickets[ticket_id] = closed
         return closed
 
@@ -200,6 +204,40 @@ class MockNotificationGateway:
         if self.error is not None:
             raise self.error
         return self._next_result("sms", idempotency_key)
+
+
+class MockGenesysGateway:
+    """In-memory Genesys disposition provider with re-read and failure injection."""
+
+    def __init__(self, error: GatewayError | None = None) -> None:
+        self.error = error
+        self.current: dict[str, GenesysDisposition] = {}
+        self.send_calls: list[tuple[GenesysDisposition, str]] = []
+        self.get_calls: list[str] = []
+        self._reference_count = 0
+
+    async def get_disposition(self, conversation_id: str) -> GenesysDisposition | None:
+        self.get_calls.append(conversation_id)
+        if self.error is not None:
+            raise self.error
+        return self.current.get(conversation_id)
+
+    async def send_disposition(
+        self, disposition: GenesysDisposition, idempotency_key: str
+    ) -> DeliveryResult:
+        self.send_calls.append((disposition, idempotency_key))
+        if self.error is not None:
+            raise self.error
+        self._reference_count += 1
+        reference = f"synthetic-genesys-{self._reference_count}"
+        stored = disposition.model_copy(update={"provider_reference": reference})
+        self.current[disposition.conversation_id] = stored
+        return DeliveryResult(
+            channel="genesys_disposition",
+            idempotency_key=idempotency_key,
+            state="sent",
+            provider_reference=reference,
+        )
 
 
 class MockMistralGateway:

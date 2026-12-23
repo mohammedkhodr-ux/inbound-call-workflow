@@ -193,6 +193,12 @@ class TicketAction(SQLModel, table=True):
     )
     ticket_id: str = Field(sa_column=Column(String(255), nullable=False))
     action_type: str = Field(sa_column=Column(String(64), nullable=False))
+    expected_state: str | None = Field(
+        default=None, sa_column=Column(String(64), nullable=True)
+    )
+    expected_work_notes: str | None = Field(
+        default=None, sa_column=Column(Text, nullable=True)
+    )
     reason: str | None = Field(default=None, sa_column=Column(Text, nullable=True))
     consent_evidence: dict[str, Any] | None = Field(
         default=None, sa_column=Column(JSONB, nullable=True)
@@ -203,7 +209,28 @@ class TicketAction(SQLModel, table=True):
     idempotency_key: str = Field(
         sa_column=Column(String(255), nullable=False, unique=True)
     )
+    status: str = Field(
+        default="pending",
+        sa_column=Column(
+            String(32), nullable=False, server_default="completed"
+        ),
+    )
+    provider_reference: str | None = Field(
+        default=None, sa_column=Column(String(255), nullable=True)
+    )
+    attempts: int = Field(
+        default=0, sa_column=Column(Integer, nullable=False, server_default="0")
+    )
     created_at: datetime = Field(default_factory=_utcnow, sa_column=_timestamp())
+    updated_at: datetime = Field(
+        default_factory=_utcnow, sa_column=_timestamp(onupdate=True)
+    )
+    last_attempt_at: datetime | None = Field(
+        default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
+    )
+    completed_at: datetime | None = Field(
+        default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
+    )
 
 
 class Notification(SQLModel, table=True):
@@ -302,5 +329,54 @@ class WebhookEvent(SQLModel, table=True):
     )
     created_at: datetime = Field(default_factory=_utcnow, sa_column=_timestamp())
     processed_at: datetime | None = Field(
+        default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
+    )
+
+
+class WrapupOutbox(SQLModel, table=True):
+    __tablename__ = "wrapup_outbox"
+    __table_args__ = (
+        Index("ix_wrapup_outbox_claimable", "state", "lease_expires_at"),
+    )
+
+    id: uuid.UUID = Field(
+        default_factory=uuid.uuid4, sa_column=Column(Uuid, primary_key=True)
+    )
+    call_id: uuid.UUID = Field(
+        sa_column=Column(
+            Uuid,
+            ForeignKey("calls.id", ondelete="CASCADE"),
+            nullable=False,
+            unique=True,
+        )
+    )
+    session_id: str = Field(sa_column=Column(String(255), nullable=False))
+    event: str = Field(sa_column=Column(String(128), nullable=False))
+    payload_hash: str = Field(sa_column=Column(String(128), nullable=False))
+    execution_id: str = Field(
+        sa_column=Column(String(255), nullable=False, unique=True)
+    )
+    state: str = Field(default="pending", sa_column=Column(String(32), nullable=False))
+    lease_token_hash: str | None = Field(
+        default=None, sa_column=Column(String(64), nullable=True)
+    )
+    lease_expires_at: datetime | None = Field(
+        default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
+    )
+    attempts: int = Field(default=0, sa_column=Column(Integer, nullable=False))
+    result: dict[str, Any] | None = Field(
+        default=None, sa_column=Column(JSONB, nullable=True)
+    )
+    failure_reason: str | None = Field(
+        default=None, sa_column=Column(String(255), nullable=True)
+    )
+    created_at: datetime = Field(default_factory=_utcnow, sa_column=_timestamp())
+    updated_at: datetime = Field(
+        default_factory=_utcnow, sa_column=_timestamp(onupdate=True)
+    )
+    started_at: datetime | None = Field(
+        default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
+    )
+    completed_at: datetime | None = Field(
         default=None, sa_column=Column(DateTime(timezone=True), nullable=True)
     )

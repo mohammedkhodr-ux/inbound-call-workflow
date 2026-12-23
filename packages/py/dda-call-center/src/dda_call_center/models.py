@@ -151,6 +151,79 @@ class WrapupResult(DTO):
     reason: str | None = Field(default=None, min_length=1)
 
 
+class WorkflowExecution(DTO):
+    """The subset of a durable execution needed for crash reconciliation."""
+
+    execution_id: str = Field(min_length=1)
+    status: str = Field(min_length=1)
+    result: dict[str, Any] | None = None
+
+
+class ReconcileResult(DTO):
+    state: str = Field(min_length=1)
+    call_id: UUID | None = None
+    execution_id: str | None = Field(default=None, min_length=1)
+    disposition: str | None = Field(default=None, min_length=1)
+    provider_reference: str | None = Field(default=None, min_length=1)
+
+
+class WrapupOutboxClaim(DTO):
+    """A leased outbox row. Only its SHA-256 lease-token hash is persisted."""
+
+    id: UUID
+    call_id: UUID
+    session_id: str = Field(min_length=1)
+    event: str = Field(min_length=1)
+    payload_hash: str = Field(min_length=1)
+    execution_id: str = Field(min_length=1)
+    state: str = Field(min_length=1)
+    lease_token: str = Field(min_length=1, repr=False)
+    lease_expires_at: datetime
+    attempts: int = Field(ge=0)
+    result: WrapupResult | None = None
+
+
+class GenesysDisposition(DTO):
+    conversation_id: str = Field(min_length=1)
+    disposition: str = Field(min_length=1)
+    correlation_key: str | None = Field(default=None, min_length=1)
+    provider_reference: str | None = Field(default=None, min_length=1)
+    note: str | None = None
+
+
+class TicketIntent(DTO):
+    """Pending/completed/failed ServiceNow write intent and its reconciliation baseline."""
+
+    idempotency_key: str = Field(min_length=1)
+    call_id: UUID
+    ticket_id: str = Field(min_length=1)
+    action_type: str = Field(min_length=1)
+    expected_state: str = Field(min_length=1)
+    expected_work_notes: str | None = None
+    status: str = Field(default="pending", min_length=1)
+    reason: str | None = None
+    consent_evidence: ConsentEvidence | None = None
+    result: dict[str, Any] | None = None
+    provider_reference: str | None = Field(default=None, min_length=1)
+    attempts: int = Field(default=0, ge=0)
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+    last_attempt_at: datetime | None = None
+    completed_at: datetime | None = None
+
+
+class NotificationRecord(DTO):
+    call_id: UUID
+    channel: str = Field(min_length=1)
+    template_version: str = Field(min_length=1)
+    idempotency_key: str = Field(min_length=1)
+    delivery_state: str = Field(min_length=1)
+    provider_reference: str | None = Field(default=None, min_length=1)
+    created_at: datetime
+    updated_at: datetime
+    delivered_at: datetime | None = None
+
+
 class DeliveryResult(DTO):
     channel: str = Field(min_length=1)
     idempotency_key: str = Field(min_length=1)
