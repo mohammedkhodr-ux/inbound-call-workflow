@@ -202,10 +202,10 @@
 - Consumes: Task 5 `OperatorActionResult`, Task 6 `operatorFetch`, Task 8 detail view.
 - Produces: `OperatorWorkNoteInput { callId: string; ticketId: string; note: string; reason: string; idempotencyKey: string }`, `OperatorEscalationInput { callId: string; ticketId: string; reason: string; idempotencyKey: string }`, `addWorkNote(input: OperatorWorkNoteInput) -> Promise<OperatorActionResult>`, and `escalateTicket(input: OperatorEscalationInput) -> Promise<OperatorActionResult>`.
 
-- [ ] Write tests for required note/reason, pending duplicate prevention, stable key on retry, success reset, failed/review rendering, Arabic labels, and absence of a close action; expect FAIL before implementation.
-- [ ] Generate one `crypto.randomUUID()` key per intended action. Disable inputs while pending, retain the same key after an uncertain failure, and generate a fresh key only after confirmed success or a deliberately new action.
-- [ ] Run route generation, web tests, TypeScript, and `web:check`; expect PASS.
-- [ ] Commit `feat: add operator ticket action forms`.
+- [x] Write tests for required note/reason, pending duplicate prevention, stable key on retry, success reset, failed/review rendering, Arabic labels, and absence of a close action; expect FAIL before implementation.
+- [x] Generate one `crypto.randomUUID()` key per intended action. Disable inputs while pending, retain the same key after an uncertain failure, and generate a fresh key only after confirmed success or a deliberately new action.
+- [x] Run route generation, web tests, TypeScript, and `web:check`; expect PASS.
+- [x] Commit `feat: add operator ticket action forms`.
 
 ## Task 10: Add synthetic demo data and run full verification
 
