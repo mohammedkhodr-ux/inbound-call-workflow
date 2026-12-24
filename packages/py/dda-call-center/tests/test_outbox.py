@@ -108,16 +108,17 @@ async def test_lease_expiry_recovers_and_stale_claim_cannot_finish(
     assert concurrent is None
     assert first.attempts == 1
 
+    second_claim_time = NOW + timedelta(seconds=31)
     async with sessions() as session:
         repository = WrapupOutboxRepository(session, lease_duration=timedelta(seconds=30))
         assert await repository.claim_next(NOW + timedelta(seconds=29)) is None
-        second = await repository.claim_next(NOW + timedelta(seconds=31))
+        second = await repository.claim_next(second_claim_time)
     assert second is not None
     assert second.attempts == 2
     assert second.lease_token != first.lease_token
 
     async with sessions() as session:
-        repository = WrapupOutboxRepository(session)
+        repository = WrapupOutboxRepository(session, clock=lambda: second_claim_time)
         with pytest.raises(StaleClaimError):
             await repository.mark_started(first, first.execution_id)
         with pytest.raises(StaleClaimError):
@@ -153,9 +154,10 @@ async def test_bounded_retry_moves_to_value_free_failed_review_without_losing_re
         reason="synthetic-result-that-must-survive",
     )
     for attempt in range(2):
+        claim_time = NOW + timedelta(minutes=attempt * 5)
         async with sessions() as session:
-            repository = WrapupOutboxRepository(session, max_attempts=2)
-            claim = await repository.claim_next(NOW + timedelta(minutes=attempt * 5))
+            repository = WrapupOutboxRepository(session, max_attempts=2, clock=lambda: claim_time)
+            claim = await repository.claim_next(claim_time)
             assert claim is not None
             await repository.mark_started(claim, claim.execution_id)
             await repository.save_result(claim, result)

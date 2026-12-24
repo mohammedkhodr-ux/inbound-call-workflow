@@ -19,6 +19,7 @@ from utils.logging import configure_logging
 from utils.mistral import mistral_app_token, mistral_credential_configured
 from utils.telemetry import configure_telemetry, shutdown_telemetry
 
+from api.operator.runtime import configure_operator_demo
 from api.routers.api.internal.health import PROBE_PATHS
 
 SEMCONV_OPT_IN = "OTEL_SEMCONV_STABILITY_OPT_IN"
@@ -44,7 +45,12 @@ def opt_in_to_stable_http_semconv() -> None:
         os.environ[SEMCONV_OPT_IN] = ",".join(sorted(opt_in | {"http"}))
 
 
-def create_app(*, hooks: FastAPIHooks | None = None, router: APIRouter | None = None) -> FastAPI:
+def create_app(
+    *,
+    hooks: FastAPIHooks | None = None,
+    router: APIRouter | None = None,
+    wire_operator_demo: bool = True,
+) -> FastAPI:
     configure_logging(log_level=logging_env.log_level, log_format=logging_env.log_format)
     if telemetry_env.telemetry_enabled:
         configure_telemetry(
@@ -111,6 +117,8 @@ def create_app(*, hooks: FastAPIHooks | None = None, router: APIRouter | None = 
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["*"],
     )
+    if wire_operator_demo:
+        configure_operator_demo(app)
     return app
 
 
