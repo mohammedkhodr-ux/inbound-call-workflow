@@ -11,11 +11,35 @@ The startup fix in commit `49e2296` is required. The guide has not been executed
 the Docker builds below are the required on-device smoke test and remain **NOT RUN** until you run
 them successfully.
 
+## Automated installation
+
+Instead of the manual steps below, paste this once in your SSH session on the Spark:
+
+```bash
+git clone --branch vibe/dda-operator-webui-c9bf98 --single-branch \
+  https://github.com/mohammedkhodr-ux/inbound-call-workflow.git \
+  "$HOME/dda-operator-demo" && \
+cd "$HOME/dda-operator-demo" && \
+bash tools/dgx_operator_demo_up.sh
+```
+
+The installer performs the ARM64 checks and builds, starts loopback-only Postgres, migrates and
+seeds the synthetic data, starts the app, and rejects any new non-loopback listener. It leaves the
+demo running and prints its log and stop commands. It is non-interactive: Docker access and Mistral
+CLI authentication are prerequisites, and it stops with exact instructions instead of prompting for
+credentials. Existing Postgres containers are reused only after exact image, command, network,
+volume, and port checks. Rerun the same script from the repository directory for an installation
+health check that verifies the recorded process, readiness, database ownership, and loopback
+listeners. It does not enable LAN access.
+
 ## Prerequisites
 
 - A DGX Spark with its existing NVIDIA DGX OS or another NVIDIA-supported Ubuntu installation.
 - A user account that can run Docker, Git, and curl. NVIDIA documents Docker and the NVIDIA
-  Container Toolkit as preinstalled on DGX Spark; Docker commands may require `sudo`.
+  Container Toolkit as preinstalled on DGX Spark. The installer uses Docker directly or non-
+  interactive `sudo -n`; configure group membership or run `sudo -v` beforehand if needed.
+- An authenticated Mistral CLI. Run `mistral login` yourself before the installer if
+  `mistral context show` fails; the installer never starts an interactive login.
 - Access to the GitHub repository. If it is private, authenticate with your own GitHub credentials;
   do not paste tokens into chat or command output.
 - Internet access for the pinned tools and container images.
